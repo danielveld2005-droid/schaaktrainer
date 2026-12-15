@@ -193,6 +193,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
     try { test.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }); mat = test.isCheckmate(); } catch { return; }
     if (uci === juist || (mat && stap === p.zetten.length - 1)) {
       doeZet(uci, anim);
+      bord.flits(uci.slice(2, 4), true);
       bord.hintVeld = null; bord.pijlen = [];
       stap++;
       if (stap >= p.zetten.length) return klaar(true);
@@ -208,6 +209,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
       speel("fout");
       score = 0;
       bord.teken(ch);
+      bord.flits(uci.slice(2, 4), false);
       bericht(`✘ ${test.history().pop()} is het niet. Probeer het nog eens (of bekijk de oplossing).`, "fout");
     }
   }

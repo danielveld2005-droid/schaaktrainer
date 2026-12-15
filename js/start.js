@@ -16,6 +16,26 @@ export async function volgendeStap() {
   return [null, "puzzels"];
 }
 
+const MODI = [
+  ["puzzels", "puzzels", "Puzzels", "Tactiek, extra gericht op je zwakke thema's.", "n"],
+  ["coach", "spelen", "Coach", "Spelen met uitleg bij fouten en dreigingen.", "q"],
+  ["openingen", "openingen", "Openingen", "Cursus van beginner tot gevorderd.", "b"],
+  ["tactiek", "lessen", "Tactiek", "Vork, penning, spies: uitleg + puzzels.", "p"],
+  ["eindspel", "eindspel", "Eindspel", "Mat zetten en pionnen promoveren.", "r"],
+  ["snel", "puzzels/race", "Puzzelrace", "Zoveel mogelijk puzzels in 3 minuten.", "⚡"],
+  ["snel", "snel/coord", "Coördinaten", "Vind zoveel mogelijk velden in 30 seconden.", "⊕"],
+  ["snel", "snel/zicht", "Bordzicht", "Kijk 5 seconden, beantwoord dan een vraag.", "◉"],
+];
+
+export function icoon(teken) {
+  return teken.length === 1 && "kqrbnp".includes(teken)
+    ? `<span class="icoon"><img src="stukken/w${teken.toUpperCase()}.png" alt=""></span>`
+    : `<span class="icoon">${teken}</span>`;
+}
+
+const VLAM = `<svg viewBox="0 0 30 38"><path d="M15 1c2 6 9 10 11 18 2 9-4 18-11 18S2 32 3 24c1-5 4-7 5-11 2 3 3 5 3 7 1-7 2-13 4-19z" fill="var(--oranje)"/>
+  <path d="M15 17c3 4 6 7 6 12 0 4-3 7-6 7s-6-3-6-7c0-3 2-5 3-7 1 2 1 3 2 4 0-3 0-6 1-9z" fill="var(--geel)"/></svg>`;
+
 export async function startScherm(main, ctx, ga) {
   ctx.titel("Schaaktrainer");
   const dag = dagInfo();
@@ -24,35 +44,37 @@ export async function startScherm(main, ctx, ga) {
   const n = reeks();
   const themas = await gegevens("themas");
   const zwak = zwaksteThema();
-  const balk = (g, d) => `<div class="balk"><div style="width:${Math.min(100, (100 * g) / d)}%"></div></div>`;
+  const gedaan = Object.fromEntries(Object.entries(DAGDOEL).map(([k, v]) => [k, Math.min(dag[k] || 0, v)]));
+  const deel = Object.values(gedaan).reduce((a, b) => a + b, 0) / Object.values(DAGDOEL).reduce((a, b) => a + b, 0);
+  const omtrek = 2 * Math.PI * 36;
+  const uur = new Date().getHours();
+  const groet = uur < 6 ? "Goedenacht" : uur < 12 ? "Goedemorgen" : uur < 18 ? "Goedemiddag" : "Goedenavond";
+  const eigen = eigenKlaar().length;
+  const records = { "puzzels/race": profiel.snel?.race, "snel/coord": profiel.snel?.coord_wit, "snel/zicht": profiel.snel?.zicht };
+  const vink = (k, label) => `<span><span class="${gedaan[k] >= DAGDOEL[k] ? "v" : "o"}">${gedaan[k] >= DAGDOEL[k] ? "✓" : "○"}</span>
+    ${label} ${gedaan[k]}/${DAGDOEL[k]}</span>`;
   const s = el(`<div>
-    <div class="kaart klikbaar dag">
-      <div class="rij" style="align-items:flex-start">
-        <div><h2>Dagtraining</h2>
-          <p class="${gehaald ? "goed" : "info"}" style="font-weight:600">${gehaald ? "✔ Doel gehaald! Morgen weer." : "▶ " + esc(stap)}</p></div>
-        <div style="flex:none;text-align:right"><span class="groot-getal ${n ? "let-op" : "klein"}">${n}</span>
-          <div class="klein">dag${n === 1 ? "" : "en"} op rij</div></div>
-      </div>
-      <p>Puzzels ${Math.min(dag.puzzels || 0, DAGDOEL.puzzels)}/${DAGDOEL.puzzels}</p>${balk(dag.puzzels || 0, DAGDOEL.puzzels)}
-      <p>Partij ${Math.min(dag.partijen || 0, DAGDOEL.partijen)}/${DAGDOEL.partijen}</p>${balk(dag.partijen || 0, DAGDOEL.partijen)}
+    <div class="groet"><h2>${groet}!</h2><span>Rating ${profiel.rating} · ${profiel.gespeeld} puzzels</span></div>
+    <div class="held">
+      <div class="ring ${gehaald ? "vol" : ""}"><svg viewBox="0 0 84 84"><circle class="achter" cx="42" cy="42" r="36"/>
+        <circle class="voor" cx="42" cy="42" r="36" stroke-dasharray="${omtrek}" stroke-dashoffset="${omtrek}"/></svg>
+        <div><b>${Math.round(100 * deel)}%</b><small>vandaag</small></div></div>
+      <div><h2>Dagtraining</h2>
+        <div class="vinkjes">${vink("puzzels", "Puzzels")}${vink("partijen", "Partij")}</div>
+        <button class="verder-knop dag">${gehaald || !stap ? "Doel gehaald! Nog meer? →" : "Verder: " + esc(stap.charAt(0).toLowerCase() + stap.slice(1)) + " →"}</button></div>
+      <div class="vlam ${n ? "" : "uit"}">${VLAM}<b>${n}</b><small>dag${n === 1 ? "" : "en"} op rij</small></div>
     </div>
-    ${profiel.lopend ? `<div class="kaart klikbaar verder" style="background:var(--knop-actief)"><h2>▶ Verder met je partij</h2>
-      <p style="color:var(--tekst)">${profiel.lopend.zetten.length} zetten gespeeld tegen ${esc(profiel.lopend.naam)}.</p></div>` : ""}
-    <div class="kaart"><div class="rij">
-      <div><div class="klein">Puzzelrating</div><div class="groot-getal">${profiel.rating}</div></div>
-      <div><div class="klein">Puzzels</div><div class="groot-getal">${profiel.gespeeld}</div></div>
-      <div><div class="klein">Partijen</div><div class="groot-getal">${profiel.partijen.length}</div></div>
-    </div>${zwak ? `<p>Zwakste thema: <b>${esc(themas[zwak][0])}</b> — dat komt vaker terug in je puzzels.</p>` : ""}</div>
-    <div class="kaart klikbaar" data-ga="puzzels"><h2>♟ Puzzels</h2><p>Tactiek trainen, aangepast aan jouw zwakke punten.</p></div>
-    <div class="kaart klikbaar" data-ga="spelen"><h2>♛ Spelen met coach</h2><p>De coach waarschuwt voor fouten en dreigingen.</p></div>
-    <div class="kaart klikbaar" data-ga="openingen"><h2>♝ Openingscursus</h2><p>Van beginner tot gevorderd, met uitleg bij elke zet.</p></div>
-    <div class="kaart klikbaar" data-ga="lessen"><h2>♟ Tactieklessen</h2><p>Wat is een vork, penning of spies? Uitleg + puzzels.</p></div>
-    <div class="kaart klikbaar" data-ga="eindspel"><h2>♜ Eindspel</h2><p>Mat zetten met dame of toren, pionnen promoveren.</p></div>
-    <div class="kaart klikbaar" data-ga="puzzels/race"><h2>⚡ Puzzelrace</h2><p>Zoveel mogelijk puzzels in 3 minuten.${profiel.snel?.race ? ` Record: ${profiel.snel.race}.` : ""}</p></div>
-    <div class="kaart klikbaar" data-ga="snel/coord"><h2>⊕ Coördinaten</h2><p>Vind zoveel mogelijk velden in 30 seconden.${profiel.snel?.coord_wit ? ` Record: ${profiel.snel.coord_wit}.` : ""}</p></div>
-    <div class="kaart klikbaar" data-ga="snel/zicht"><h2>◉ Bordzicht</h2><p>Kijk 5 seconden, beantwoord dan een vraag uit je hoofd.${profiel.snel?.zicht ? ` Record: ${profiel.snel.zicht}/10.` : ""}</p></div>
+    ${profiel.lopend ? `<div class="kaart klikbaar verder m-coach" style="border-left:4px solid var(--accent)"><h2>▶ Verder met je partij</h2>
+      <p>${profiel.lopend.zetten.length} zetten gespeeld tegen ${esc(profiel.lopend.naam)}.</p></div>` : ""}
+    <div class="modi">${MODI.map(([m, route, titel, uitleg, teken], i) => `<div class="modus m-${m}" data-ga="${route}">
+      ${icoon(teken)}<span class="getal ${i === 0 && eigen ? "badge" : ""}">${i === 0 && eigen ? `${eigen} eigen` : records[route] ? "★ " + records[route] : ""}</span>
+      <h3>${titel}</h3><p>${uitleg}</p></div>`).join("")}</div>
+    ${zwak ? `<p class="zwak-tip">Zwakste thema: <b>${esc(themas[zwak][0])}</b>. Dat komt vaker terug in je puzzels.</p>` : ""}
   </div>`);
   main.append(s);
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    s.querySelector(".ring .voor").style.strokeDashoffset = String(omtrek * (1 - deel));
+  }));
   s.querySelector(".dag").onclick = () => ga(doel);
   const verder = s.querySelector(".verder");
   if (verder) verder.onclick = () => ga("spelen");

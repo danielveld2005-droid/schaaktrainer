@@ -97,6 +97,17 @@ export class Bord {
     this.tekenPijlen();
   }
 
+  // Laat een veld even groen (goed) of rood (fout) oplichten
+  flits(veld, goed = true) {
+    const [c, r] = this.plek(veld);
+    const f = document.createElement("div");
+    f.className = "flits " + (goed ? "goed" : "fout");
+    f.style.left = c * 12.5 + "%";
+    f.style.top = r * 12.5 + "%";
+    this.el.append(f);
+    setTimeout(() => f.remove(), 850);
+  }
+
   koningVan(kleur) {
     for (const rij of this.chess.board()) for (const s of rij) if (s && s.type === "k" && s.color === kleur) return s.square;
     return null;

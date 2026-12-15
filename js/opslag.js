@@ -49,11 +49,52 @@ export function dagInfo() {
 
 export function telDag(soort) {
   const dag = (profiel.dagen[vandaag()] ||= {});
+  const was = dagGehaald(dag);
   dag[soort] = (dag[soort] || 0) + 1;
+  if (!was && dagGehaald(dag)) setTimeout(() => window.dispatchEvent(new Event("dagdoel")), 600);
   if (profiel.dagen_eigen) {   // na de eerste sync: apart bijhouden wat op dít apparaat gedaan is
     const eigen = (profiel.dagen_eigen[vandaag()] ||= {});
     eigen[soort] = (eigen[soort] || 0) + 1;
   }
+}
+
+// Kleurthema (warm, nacht, dag) op de pagina zetten
+const KOPKLEUR = { warm: "#262421", nacht: "#121826", dag: "#f6f1e7" };
+export function zetKleur() {
+  const k = profiel.instellingen?.kleur || "warm";
+  document.documentElement.dataset.kleur = k;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", KOPKLEUR[k] || KOPKLEUR.warm);
+}
+
+// Confetti als je dagdoel gehaald is
+export function confetti() {
+  const c = document.createElement("canvas");
+  c.className = "confetti";
+  const dpr = window.devicePixelRatio || 1;
+  c.width = innerWidth * dpr; c.height = innerHeight * dpr;
+  document.body.append(c);
+  const g = c.getContext("2d");
+  g.scale(dpr, dpr);
+  const kleuren = ["#e8964a", "#5fae4c", "#d9675a", "#4f97d6", "#c9a227", "#9a72cf", "#3aa898", "#f0c850"];
+  const snippers = Array.from({ length: 140 }, () => ({
+    x: Math.random() * innerWidth, y: -Math.random() * innerHeight * 0.6 - 10, vx: (Math.random() - 0.5) * 120,
+    vy: 120 + Math.random() * 160, hoek: Math.random() * 6.28, draai: (Math.random() - 0.5) * 16,
+    b: 6 + Math.random() * 5, h: 4 + Math.random() * 3, kleur: kleuren[Math.floor(Math.random() * kleuren.length)],
+  }));
+  const start = performance.now();
+  let vorige = start;
+  const stap = (nu) => {
+    const dt = Math.min(0.05, (nu - vorige) / 1000);
+    vorige = nu;
+    g.clearRect(0, 0, innerWidth, innerHeight);
+    for (const s of snippers) {
+      s.x += (s.vx + 40 * Math.sin(s.hoek)) * dt; s.y += s.vy * dt; s.hoek += s.draai * dt;
+      g.fillStyle = s.kleur;
+      g.fillRect(s.x, s.y, Math.max(1, Math.abs(s.b * Math.cos(s.hoek))), s.h);
+    }
+    if (nu - start < 4500) requestAnimationFrame(stap); else c.remove();
+  };
+  requestAnimationFrame(stap);
 }
 
 export function dagGehaald(dag) {

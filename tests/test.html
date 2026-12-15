@@ -238,6 +238,27 @@ try {
     const goed = doc.body.textContent.includes(tekst) && !doc.body.textContent.includes("Er ging iets mis");
     ok(goed, `scherm ${route} opent` + (goed ? "" : ": " + doc.body.textContent.replace(/\s+/g, " ").slice(0, 300)));
   }
+  // stijl A: startscherm, kleurthema's, flits en confetti
+  await laad("#start");
+  await totDat(() => document.getElementById("f").contentDocument.querySelector(".held"), 8000);
+  let sdoc = document.getElementById("f").contentDocument;
+  ok(sdoc.querySelector(".held .ring") && sdoc.querySelectorAll(".modus").length === 8 && sdoc.querySelector(".verder-knop"),
+    `startscherm: ring, verder-knop en ${sdoc.querySelectorAll(".modus").length} kaarten`);
+  const win = document.getElementById("f").contentWindow;
+  const om = await win.eval('import("/js/opslag.js")');
+  om.profiel.instellingen.kleur = "nacht"; om.zetKleur();
+  const bg = win.getComputedStyle(sdoc.body).backgroundColor;
+  ok(sdoc.documentElement.dataset.kleur === "nacht" && bg === "rgb(18, 24, 38)", "kleurthema nacht: " + bg);
+  om.profiel.instellingen.kleur = "warm"; om.zetKleur();
+  const dagNu = om.profiel.dagen[om.vandaag()] ||= {};
+  dagNu.puzzels = 9; dagNu.partijen = 1;
+  om.telDag("puzzels");
+  ok(await totDat(() => sdoc.querySelector("canvas.confetti"), 3000), "confetti bij het halen van het dagdoel");
+  await laad("#puzzels");
+  await totDat(() => document.getElementById("f").contentWindow.testBord, 8000);
+  const tb = document.getElementById("f").contentWindow.testBord;
+  tb.flits("e4", false);
+  ok(document.getElementById("f").contentDocument.querySelector(".bord .flits.fout"), "veld flitst rood bij een foute zet");
 } catch (e) { ok(false, "fout: " + e.stack); }
 fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
 document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");

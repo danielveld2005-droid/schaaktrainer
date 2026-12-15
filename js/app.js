@@ -11,6 +11,10 @@ import { puzzelScherm } from "./puzzels.js";
 import { startScherm } from "./start.js";
 import { heeftToken, synchroniseer } from "./sync.js";
 import { weekScherm, welkeWeek } from "./week.js";
+import { confetti, melding, zetKleur } from "./opslag.js";
+
+zetKleur();
+window.addEventListener("dagdoel", () => { confetti(); melding("Dagdoel gehaald! Goed gedaan!", 3500); });
 
 const main = document.getElementById("app");
 const titel = document.getElementById("titel");
