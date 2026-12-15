@@ -1,0 +1,10 @@
+<!DOCTYPE html><html><body><script>
+const log = (t) => fetch("/resultaat", { method: "POST", body: String(t) });
+const w = new Worker("../lib/stockfish/stockfish-19-lite-single.js");
+let n = 0;
+w.onmessage = (e) => { const d = String(e.data); if (/ok|ready|bestmove/.test(d)) log("SF: " + JSON.stringify(d)); };
+w.onerror = (e) => log("FOUT: " + e.message + " " + e.filename + ":" + e.lineno);
+w.postMessage("uci");
+setTimeout(() => { log("2e uci"); w.postMessage("uci"); w.postMessage("isready"); w.postMessage("position startpos"); w.postMessage("go depth 8"); }, 3000);
+setTimeout(() => log("KLAAR"), 8000);
+</script></body></html>

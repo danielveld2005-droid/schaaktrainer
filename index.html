@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#262421">
+  <meta name="description" content="Schaaktrainer: puzzels, spelen met een coach en een openingscursus. Werkt ook offline.">
+  <title>Schaaktrainer</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="iconen/icoon-192.png">
+  <link rel="apple-touch-icon" href="iconen/icoon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header id="kop">
+    <button id="terug" class="kop-knop" aria-label="Terug" hidden>‹</button>
+    <h1 id="titel">Schaaktrainer</h1>
+    <span id="kop-extra"></span>
+  </header>
+  <main id="app"><p class="laden">Laden…</p></main>
+  <nav id="tabs">
+    <a href="#start" data-tab="start"><span>♞</span>Start</a>
+    <a href="#puzzels" data-tab="puzzels"><span>♟</span>Puzzels</a>
+    <a href="#spelen" data-tab="spelen"><span>♛</span>Spelen</a>
+    <a href="#openingen" data-tab="openingen"><span>♝</span>Openingen</a>
+    <a href="#profiel" data-tab="profiel"><span>★</span>Profiel</a>
+  </nav>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

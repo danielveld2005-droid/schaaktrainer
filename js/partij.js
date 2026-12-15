@@ -1,0 +1,377 @@
+// Spelen tegen de computer, met of zonder coach. Een lopende partij wordt bewaard (ook als je de app sluit).
+import { Chess } from "../lib/chess.js";
+import { Bord } from "./bord.js";
+import { cp, engine, winkans } from "./engine.js";
+import { speel, speelZet } from "./geluid.js";
+import { bewaar, el, esc, profiel, telDag, wacht } from "./opslag.js";
+import { herkenTactiek, legGevolgUit } from "./uitleg.js";
+
+const DIEPTE = 12;         // hoe diep de coach rekent
+const STRENGHEID = {
+  rustig: { stop: ["Blunder"], dreiging: 25 },
+  normaal: { stop: ["Blunder", "Fout"], dreiging: 15 },
+  streng: { stop: ["Blunder", "Fout", "Onnauwkeurig"], dreiging: 10 },
+};
+export const NIVEAUS = [
+  { naam: "Automatisch", rating: null }, { naam: "Beginner", rating: 500 }, { naam: "Makkelijk", rating: 750 },
+  { naam: "Gemiddeld", rating: 1000 }, { naam: "Sterk", rating: 1300 }, { naam: "Expert", rating: 1700 },
+];
+const IJK = [[400, 380, 0.15], [500, 320, 0.12], [750, 190, 0.05], [1000, 110, 0.02], [1300, 50, 0], [1600, 20, 0], [2000, 5, 0]];
+
+function niveauVoor(rating) {
+  rating = Math.max(400, Math.min(2000, rating));
+  for (let i = 0; i < IJK.length - 1; i++) {
+    const [r1, t1, w1] = IJK[i], [r2, t2, w2] = IJK[i + 1];
+    if (rating >= r1 && rating <= r2) {
+      const f = (rating - r1) / (r2 - r1);
+      return { rating, temp: t1 + f * (t2 - t1), willekeurig: w1 + f * (w2 - w1) };
+    }
+  }
+}
+
+function label(verlies, matToegelaten) {
+  if (matToegelaten || verlies >= 30) return "Blunder";
+  if (verlies >= 18) return "Fout";
+  if (verlies >= 9) return "Onnauwkeurig";
+  return null;
+}
+
+// FEN waarin de andere kleur aan zet is ("nulzet"): wat zou de tegenstander doen als jij niets deed?
+function nulzetFen(fen) {
+  const d = fen.split(" ");
+  d[1] = d[1] === "w" ? "b" : "w";
+  d[3] = "-";
+  return d.join(" ");
+}
+
+const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
+
+// ---------- instellingen-scherm ----------
+export function spelenScherm(main, ctx, opnieuw) {
+  if (profiel.lopend && !opnieuw) return partijScherm(main, ctx, profiel.lopend);
+  ctx.titel("Spelen");
+  const keuze = profiel.laatsteKeuze || { kleur: "wit", niveau: 0, coach: true };
+  const s = el(`<div>
+    <div class="kaart"><h2>Tegen de computer</h2>
+      <p>Met de coach: hij waarschuwt bij fouten en dreigingen, en je mag terugnemen. Zonder coach speel je op eigen kracht.</p></div>
+    <h3>Jouw kleur</h3><div class="keuzes" data-g="kleur"></div>
+    <h3>Tegenstander</h3><div class="keuzes" data-g="niveau"></div>
+    <p class="klein auto"></p>
+    <h3>Coach</h3><div class="keuzes" data-g="coach"></div>
+    <button class="knop groen" data-k="start">Start partij</button></div>`);
+  main.append(s);
+  const groepen = {
+    kleur: [["wit", "Wit"], ["zwart", "Zwart"], ["willekeurig", "Willekeurig"]],
+    niveau: NIVEAUS.map((n, i) => [i, n.rating ? `${n.naam} (±${n.rating})` : n.naam]),
+    coach: [[true, "Met coach"], [false, "Zonder coach"]],
+  };
+  const teken = () => {
+    for (const [g, opties] of Object.entries(groepen)) {
+      const h = s.querySelector(`[data-g="${g}"]`);
+      h.innerHTML = "";
+      for (const [w, t] of opties) {
+        const b = el(`<button class="${keuze[g] === w ? "aan" : ""}">${esc(t)}</button>`);
+        b.onclick = () => { keuze[g] = w; teken(); };
+        h.append(b);
+      }
+    }
+    s.querySelector(".auto").textContent = keuze.niveau === 0
+      ? `Automatisch past zich aan: nu ±${profiel.computer_rating}. Win je, dan wordt hij sterker.` : "";
+  };
+  teken();
+  s.querySelector('[data-k="start"]').onclick = () => {
+    profiel.laatsteKeuze = keuze;
+    const kleur = keuze.kleur === "willekeurig" ? (Math.random() < 0.5 ? "w" : "b") : keuze.kleur === "wit" ? "w" : "b";
+    const rating = NIVEAUS[keuze.niveau].rating || profiel.computer_rating;
+    profiel.lopend = { fen: new Chess().fen(), zetten: [], kleur, rating, auto: keuze.niveau === 0,
+      naam: NIVEAUS[keuze.niveau].naam, coach: keuze.coach, terugnames: 0 };
+    bewaar();
+    main.innerHTML = "";
+    partijScherm(main, ctx, profiel.lopend);
+  };
+}
+
+// ---------- de partij ----------
+function partijScherm(main, ctx, spel) {
+  const ch = new Chess();
+  for (const u of spel.zetten) ch.move(zetVan(u));
+  const streng = STRENGHEID[profiel.instellingen.strengheid] || STRENGHEID.normaal;
+  const niveau = niveauVoor(spel.rating);
+  let status = "start", voor = null, tipNiveau = 0, generatie = 0, waarschuwing = null;
+  ctx.titel(spel.coach ? "Spelen met coach" : "Partij");
+  ctx.extra(`${spel.naam} ±${spel.rating}`);
+
+  const scherm = el(`<div class="bordscherm"></div>`);
+  main.append(scherm);
+  const bord = new Bord(scherm, {
+    magZetten: () => (status === "speler" ? spel.kleur : null),
+    opZet: (van, naar, promo, anim) => spelerZet(van + naar + (promo || ""), anim),
+  });
+  bord.orientatie = spel.kleur;
+  const paneel = el(`<div class="paneel">
+    <div class="info-regel"><span class="status"></span><span class="klein">Jij speelt ${spel.kleur === "w" ? "wit" : "zwart"}</span></div>
+    <div class="berichten"></div>
+    <div class="knoppen"></div>
+    <p class="zetten"></p></div>`);
+  scherm.append(paneel);
+  const $ = (q) => paneel.querySelector(q);
+
+  function bericht(tekst, klasse = "") {
+    const b = $(".berichten");
+    b.append(el(`<p class="${klasse}">${esc(tekst)}</p>`));
+    while (b.children.length > 4) b.firstElementChild.remove();
+  }
+
+  function knoppen() {
+    const k = $(".knoppen");
+    k.innerHTML = "";
+    const voeg = (tekst, fn, klasse = "", aan = true) => {
+      const b = el(`<button class="knop ${klasse}">${esc(tekst)}</button>`);
+      b.onclick = fn;
+      b.disabled = !aan;
+      k.append(b);
+    };
+    if (status === "waarschuwing") {
+      voeg("↶ Terugnemen", terugnemen, "groen");
+      voeg("Toch spelen", doorspelen);
+    } else if (status === "einde") {
+      voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, "groen breed");
+    } else {
+      if (spel.coach) {
+        voeg("Tip", tip, "", status === "speler");
+        voeg("Wat dreigt er?", dreiging, "", status === "speler");
+      }
+      voeg("↶ Terugnemen", terugnemen, "", status === "speler" && ch.history().length >= 2);
+      voeg("Opgeven", opgeven, "", status !== "einde");
+    }
+  }
+
+  function bijwerken() {
+    const st = $(".status");
+    if (status === "einde") { st.textContent = spel.uitslagTekst || "Afgelopen"; st.className = "status"; }
+    else if (status === "speler" || status === "waarschuwing") { st.textContent = "Jij bent aan zet"; st.className = "status goed"; }
+    else { st.textContent = "De computer denkt na…"; st.className = "status klein"; }
+    const h = ch.history();
+    let z = "";
+    for (let i = 0; i < h.length; i++) z += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + h[i] + " ";
+    $(".zetten").textContent = z;
+    knoppen();
+  }
+
+  function bewaarStand() {
+    spel.zetten = ch.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || ""));
+    profiel.lopend = spel;
+    bewaar();
+  }
+
+  function doe(uci, anim = true) {
+    const z = ch.move(zetVan(uci));
+    bord.laatste = z;
+    speelZet(z, ch.inCheck());
+    bord.teken(ch, anim ? z : null);
+    return z;
+  }
+
+  // ---------- beurt van de speler ----------
+  async function beurtSpeler() {
+    if (einde()) return;
+    status = "speler";
+    tipNiveau = 0;
+    voor = null;
+    bijwerken();
+    if (!spel.coach) return;
+    const gen = generatie, fen = ch.fen();
+    voor = engine.analyse(fen, { diepte: DIEPTE }).then((r) => r[0]);
+    const info = await voor;
+    if (gen !== generatie || status !== "speler") return;
+    // dreigt er iets? (nulzet)
+    if (ch.inCheck()) return;
+    const n = (await engine.analyse(nulzetFen(fen), { diepte: DIEPTE - 2 }))[0];
+    if (gen !== generatie || status !== "speler" || !n || !n.pv.length) return;
+    const nu = cp(info.score), alsNiets = -cp(n.score);
+    if (winkans(nu) - winkans(alsNiets) >= streng.dreiging) {
+      const [tekst] = legGevolgUit(nulzetFen(fen), n.pv, n.score, spel.kleur);
+      bord.pijlen = [{ van: n.pv[0].slice(0, 2), naar: n.pv[0].slice(2, 4), kleur: "rood" }];
+      bord.teken();
+      bericht(`⚠ Let op, er dreigt iets (rode pijl). ${tekst}`, "let-op");
+    }
+  }
+
+  async function spelerZet(uci, anim) {
+    if (status !== "speler") return;
+    const fenVoor = ch.fen();
+    bord.pijlen = []; bord.hintVeld = null;
+    doe(uci, anim);
+    bewaarStand();
+    if (!spel.coach) return beurtComputer();
+    status = "controle";
+    bijwerken();
+    const gen = generatie;
+    const info = await voor;
+    const gespeeld = (await engine.analyse(fenVoor, { diepte: DIEPTE, zetten: [uci] }))[0];
+    if (gen !== generatie) return;
+    if (!info || !gespeeld) return beurtComputer();
+    const best = cp(info.score), mijn = cp(gespeeld.score);
+    const verlies = winkans(best) - winkans(mijn);
+    const matToegelaten = gespeeld.score.mate !== undefined && gespeeld.score.mate < 0 && best > -9000;
+    const l = label(verlies, matToegelaten);
+    if (l && streng.stop.includes(l) && !ch.isGameOver()) {
+      const fenNa = ch.fen();
+      const pv = gespeeld.pv.slice(1);
+      const tegenScore = gespeeld.score.mate !== undefined ? { mate: -gespeeld.score.mate } : { cp: -gespeeld.score.cp };
+      const [tekst] = legGevolgUit(fenNa, pv, tegenScore, spel.kleur);
+      if (pv.length) bord.pijlen = [{ van: pv[0].slice(0, 2), naar: pv[0].slice(2, 4), kleur: "rood" }];
+      bord.teken();
+      const woord = { Blunder: "een blunder", Fout: "een fout", Onnauwkeurig: "niet zo sterk" }[l];
+      bericht(`✋ Wacht even! ${ch.history().pop()} is ${woord}. ${tekst}`, l === "Onnauwkeurig" ? "let-op" : "fout");
+      speel("fout");
+      waarschuwing = { uci, l };
+      status = "waarschuwing";
+      bijwerken();
+      return;
+    }
+    if (info.pv[0] === uci && ch.history().length > 6) {
+      const t = herkenTactiek(fenVoor, uci);
+      bericht(t ? `★ Sterk! ${t[1]}` : "★ De beste zet!", "goed");
+    }
+    beurtComputer();
+  }
+
+  function doorspelen() {
+    bord.pijlen = [];
+    waarschuwing = null;
+    beurtComputer();
+  }
+
+  // ---------- beurt van de computer ----------
+  async function beurtComputer() {
+    if (einde()) return;
+    status = "computer";
+    bijwerken();
+    const gen = generatie, begin = Date.now();
+    const moves = ch.moves({ verbose: true });
+    let uci;
+    if (moves.length === 1) uci = moves[0].from + moves[0].to + (moves[0].promotion || "");
+    else if (Math.random() < niveau.willekeurig) {
+      const m = moves[Math.floor(Math.random() * moves.length)];
+      uci = m.from + m.to + (m.promotion || "");
+    } else {
+      const lijnen = await engine.analyse(ch.fen(), { diepte: niveau.rating > 1500 ? 12 : 9, multipv: Math.min(8, moves.length) });
+      const kand = lijnen.filter((l) => l.pv.length).map((l) => [l.pv[0], cp(l.score)]);
+      const beste = Math.max(...kand.map((k) => k[1]));
+      const gewichten = kand.map(([, s]) => Math.exp(-(beste - s) / niveau.temp));
+      let r = Math.random() * gewichten.reduce((a, b) => a + b, 0);
+      uci = kand[kand.length - 1][0];
+      for (let i = 0; i < kand.length; i++) { r -= gewichten[i]; if (r <= 0) { uci = kand[i][0]; break; } }
+    }
+    await wacht(Math.max(0, 500 - (Date.now() - begin)));
+    if (gen !== generatie) return;
+    doe(uci);
+    bewaarStand();
+    beurtSpeler();
+  }
+
+  // ---------- knoppen ----------
+  async function tip() {
+    if (status !== "speler" || !voor) return;
+    const info = await voor;
+    if (!info || status !== "speler") return;
+    const u = info.pv[0];
+    tipNiveau++;
+    if (tipNiveau === 1) {
+      bord.hintVeld = u.slice(0, 2);
+      bericht("Tip: kijk eens naar het stuk met de gele rand.", "info");
+    } else {
+      bord.pijlen = [{ van: u.slice(0, 2), naar: u.slice(2, 4), kleur: "groen" }];
+      bericht(`De beste zet is ${new Chess(ch.fen()).move(zetVan(u)).san}.`, "info");
+    }
+    bord.teken();
+  }
+
+  async function dreiging() {
+    if (status !== "speler") return;
+    if (ch.inCheck()) return bericht("Je staat schaak: dat moet je eerst oplossen!", "let-op");
+    bericht("Even kijken wat de tegenstander van plan is…", "klein");
+    const fen = nulzetFen(ch.fen());
+    const n = (await engine.analyse(fen, { diepte: DIEPTE - 2 }))[0];
+    const info = voor ? await voor : null;
+    if (status !== "speler" || !n || !n.pv.length) return;
+    const b = $(".berichten");
+    if (b.lastElementChild && b.lastElementChild.textContent.startsWith("Even kijken")) b.lastElementChild.remove();
+    bord.pijlen = [{ van: n.pv[0].slice(0, 2), naar: n.pv[0].slice(2, 4), kleur: "rood" }];
+    bord.teken();
+    const groot = info && winkans(cp(info.score)) - winkans(-cp(n.score)) >= 10;
+    const [tekst] = legGevolgUit(fen, n.pv, n.score, spel.kleur);
+    const san = new Chess(fen).move(zetVan(n.pv[0])).san;
+    if (groot) bericht(`De tegenstander dreigt ${san} (rode pijl). ${tekst}`, "let-op");
+    else bericht(`Geen grote dreiging. Als jij niets doet, speelt de tegenstander waarschijnlijk ${san} (rode pijl).`, "info");
+  }
+
+  function terugnemen() {
+    generatie++;
+    if (status === "waarschuwing") {
+      ch.undo();
+    } else {
+      ch.undo(); ch.undo();
+    }
+    while (ch.turn() !== spel.kleur && ch.history().length) ch.undo();
+    spel.terugnames++;
+    bord.pijlen = []; bord.hintVeld = null;
+    const h = ch.history({ verbose: true });
+    bord.laatste = h[h.length - 1] || null;
+    bord.teken(ch);
+    waarschuwing = null;
+    bewaarStand();
+    bericht("Teruggenomen. Probeer een betere zet.", "info");
+    beurtSpeler();
+  }
+
+  function opgeven() {
+    if (status === "einde") return;
+    generatie++;
+    sluitAf("verloren", "Je hebt opgegeven.");
+  }
+
+  function einde() {
+    if (!ch.isGameOver()) return false;
+    if (ch.isCheckmate()) {
+      const gewonnen = ch.turn() !== spel.kleur;
+      sluitAf(gewonnen ? "gewonnen" : "verloren", gewonnen ? "Schaakmat! Je hebt gewonnen! 🎉" : "Schaakmat. De computer wint.");
+    } else {
+      const reden = ch.isStalemate() ? "pat" : ch.isThreefoldRepetition() ? "drie keer dezelfde stelling"
+        : ch.isInsufficientMaterial() ? "te weinig materiaal" : "de 50-zettenregel";
+      sluitAf("remise", `Remise (${reden}).`);
+    }
+    return true;
+  }
+
+  function sluitAf(uitslag, tekst) {
+    status = "einde";
+    spel.uitslagTekst = { gewonnen: "Gewonnen!", verloren: "Verloren", remise: "Remise" }[uitslag];
+    bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
+    profiel.partijen.push({ datum: Date.now(), kleur: spel.kleur, uitslag, tegen: spel.rating, naam: spel.naam,
+      coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length });
+    if (spel.auto) {
+      const oud = profiel.computer_rating;
+      profiel.computer_rating = Math.max(400, Math.min(2000, oud + { gewonnen: 60, remise: 0, verloren: -40 }[uitslag]));
+      if (profiel.computer_rating !== oud)
+        bericht(`De automatische computer speelt voortaan op ±${profiel.computer_rating}.`, "klein");
+    }
+    if (ch.history().length >= 10 || uitslag !== "verloren") telDag("partijen");
+    delete profiel.lopend;
+    bewaar();
+    speel("einde");
+    bijwerken();
+  }
+
+  // ---------- start ----------
+  const h = ch.history({ verbose: true });
+  bord.laatste = h[h.length - 1] || null;
+  bord.teken(ch);
+  if (spel.zetten.length) bericht("Verder met je partij.", "klein");
+  else if (spel.coach) bericht("Hoi! Ik ben je coach. Ik waarschuw je bij fouten en dreigingen. Veel plezier!", "info");
+  status = "laden";
+  bijwerken();
+  engine.start().then(() => (ch.turn() === spel.kleur ? beurtSpeler() : beurtComputer()));
+  return () => { generatie++; };   // bij weggaan: lopende berekeningen negeren
+}

@@ -1,0 +1,88 @@
+// Profiel: grafiek, thema's, partijen, instellingen en een back-up maken/terugzetten.
+import { bewaar, el, esc, gegevens, melding, profiel, vervangProfiel, wisProfiel } from "./opslag.js";
+
+function grafiek(punten) {
+  if (punten.length < 2) return `<div class="grafiek" style="display:flex;align-items:center;justify-content:center"><span class="klein">Speel een paar puzzels om je rating te volgen.</span></div>`;
+  const min = Math.min(...punten) - 20, max = Math.max(...punten) + 20;
+  const w = 300, h = 140;
+  const pts = punten.map((p, i) => `${(i / (punten.length - 1)) * w},${h - ((p - min) / (max - min)) * h}`).join(" ");
+  return `<svg class="grafiek" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+    <polyline points="${pts}" fill="none" stroke="var(--groen)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+    <div class="rij klein" style="margin-top:4px"><span>${Math.round(min + 20)}</span><span style="text-align:right">${Math.round(max - 20)}</span></div>`;
+}
+
+export async function profielScherm(main, ctx, ga) {
+  ctx.titel("Mijn profiel");
+  const themas = await gegevens("themas");
+  const p = profiel;
+  const ratings = p.geschiedenis.slice(-150).map((g) => g.rating);
+  const gewonnen = p.partijen.filter((x) => x.uitslag === "gewonnen").length;
+  const remise = p.partijen.filter((x) => x.uitslag === "remise").length;
+  const lijst = Object.entries(p.themas).filter(([t, i]) => i.pogingen && themas[t]).sort((a, b) => a[1].rating - b[1].rating);
+  const keuzes = (g, opties) => `<div class="keuzes" data-g="${g}">${opties.map(([w, t]) =>
+    `<button data-w="${w}" class="${String(p.instellingen[g]) === String(w) ? "aan" : ""}">${t}</button>`).join("")}</div>`;
+  const s = el(`<div>
+    <div class="kaart"><h2>Puzzelrating: ${p.rating}</h2>${grafiek(ratings)}</div>
+    <div class="kaart"><h2>Thema's</h2>
+      ${lijst.length ? lijst.map(([t, i]) => `<div class="lijst-item" data-thema="${t}" style="background:var(--paneel)">
+        <span class="naam">${esc(themas[t][0])}<small>${i.goed}/${i.pogingen} goed · tik om te oefenen</small></span>
+        <span class="${i.rating < p.rating - 50 ? "fout" : i.rating > p.rating + 50 ? "goed" : ""}">${i.rating}</span></div>`).join("")
+        : `<p>Nog geen puzzels gespeeld.</p>`}
+    </div>
+    <div class="kaart"><h2>Partijen</h2>
+      <p>${p.partijen.length} gespeeld · ${gewonnen} gewonnen · ${remise} remise · ${p.partijen.length - gewonnen - remise} verloren</p>
+      <p>De automatische computer speelt nu op ±${p.computer_rating}.</p>
+      ${p.partijen.slice(-5).reverse().map((x) => `<p class="klein">${new Date(x.datum).toLocaleDateString("nl-NL")} ·
+        ${x.kleur === "w" ? "wit" : "zwart"} tegen ${esc(x.naam)} (±${x.tegen}) · <span class="${x.uitslag === "gewonnen" ? "goed" : x.uitslag === "verloren" ? "fout" : ""}">${x.uitslag}</span></p>`).join("")}
+    </div>
+    <div class="kaart"><h2>Instellingen</h2>
+      <h3>Bordkleuren</h3>${keuzes("bord", [["bruin", "Bruin"], ["groen", "Groen"], ["blauw", "Blauw"], ["grijs", "Grijs"]])}
+      <h3>Geluid</h3>${keuzes("geluid", [[true, "Aan"], [false, "Uit"]])}
+      <h3>Coach</h3>${keuzes("strengheid", [["rustig", "Rustig"], ["normaal", "Normaal"], ["streng", "Streng"]])}
+      <p class="klein">Rustig: alleen bij blunders. Normaal: bij fouten en blunders. Streng: ook bij kleine onnauwkeurigheden.</p>
+    </div>
+    <div class="kaart"><h2>Back-up</h2>
+      <p>Je voortgang staat alleen op dit apparaat. Maak af en toe een back-up, bijvoorbeeld voor een nieuwe telefoon.</p>
+      <div class="knoppen">
+        <button class="knop" data-k="export">Back-up maken</button>
+        <button class="knop" data-k="import">Back-up terugzetten</button>
+        <button class="knop breed" data-k="wis" style="color:var(--rood)">Alles wissen</button>
+      </div>
+      <input type="file" accept="application/json,.json" hidden>
+    </div>
+    <p class="klein" style="text-align:center">Stukken: cburnett (CC BY-SA 3.0) · Stockfish (GPLv3) · chess.js (BSD) · puzzels: Lichess (CC0)</p>
+  </div>`);
+  main.append(s);
+  s.querySelectorAll("[data-thema]").forEach((r) => (r.onclick = () => ga(`puzzels/${r.dataset.thema}`)));
+  s.querySelectorAll(".keuzes").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => {
+    const w = b.dataset.w;
+    p.instellingen[g.dataset.g] = w === "true" ? true : w === "false" ? false : w;
+    bewaar();
+    g.querySelectorAll("button").forEach((x) => x.classList.toggle("aan", x === b));
+  })));
+  s.querySelector('[data-k="export"]').onclick = () => {
+    const blob = new Blob([JSON.stringify(profiel)], { type: "application/json" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `schaaktrainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+  const bestand = s.querySelector("input[type=file]");
+  s.querySelector('[data-k="import"]').onclick = () => bestand.click();
+  bestand.onchange = async () => {
+    try {
+      const nieuw = JSON.parse(await bestand.files[0].text());
+      if (typeof nieuw.rating !== "number") throw new Error();
+      if (!confirm("Je huidige voortgang wordt vervangen door de back-up. Doorgaan?")) return;
+      vervangProfiel(nieuw);
+      melding("Back-up teruggezet!");
+      ga("profiel", true);
+    } catch { melding("Dit is geen geldige back-up."); }
+  };
+  s.querySelector('[data-k="wis"]').onclick = () => {
+    if (!confirm("Weet je zeker dat je ALLE voortgang wilt wissen? Dit kan niet ongedaan worden.")) return;
+    wisProfiel();
+    ga("start", true);
+  };
+}

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><title>Test</title></head>
+<body>
+<pre id="uit">bezig</pre>
+<iframe id="f" style="width:412px;height:915px"></iframe>
+<script type="module">
+// Automatische test van de telefoonversie. Open: http://localhost:8765/tests/test.html
+import { Chess } from "../lib/chess.js";
+import { engine } from "../js/engine.js";
+import { herkenTactiek, legGevolgUit } from "../js/uitleg.js";
+const regels = [];
+let fouten = 0;
+const ok = (goed, tekst) => { const r = (goed ? "OK   " : "FOUT ") + tekst; regels.push(r); if (!goed) fouten++; fetch("/resultaat", { method: "POST", body: r }).catch(() => {}); };
+const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+async function totDat(fn, ms = 30000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch {} await wacht(100); } return false; }
+
+try {
+  // 1. tactiek herkennen (zelfde gevallen als de pc-test)
+  const T = [
+    ["r3k3/8/8/3N4/8/8/8/4K3 w - - 0 1", "d5c7", "Vork"], ["r2qk3/8/8/3N4/8/8/8/4K3 w - - 0 1", "d5c7", null],
+    ["4k3/8/8/1n1b4/8/1PP5/8/4K3 w - - 0 1", "c3c4", "Vork"], ["4k3/8/2n5/8/8/8/8/4KB2 w - - 0 1", "f1b5", "Penning"],
+    ["4k3/8/p1n5/8/8/8/8/4KB2 w - - 0 1", "f1b5", null], ["7K/8/8/8/q2k4/8/8/7R w - - 0 1", "h1h4", "Spies"],
+    ["6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1", "e1e8", "Achterste-rij-mat"], ["4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1", "d1d5", "Onbeschermd stuk"],
+    ["4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1", "e4c5", "Aftrekaanval"], ["4k3/8/7p/6n1/8/8/3P4/2B1K3 w - - 0 1", "d2d3", null],
+    ["4k3/8/8/8/4N3/8/8/K3R3 w - - 0 1", "e4d6", "Dubbelschaak"],
+  ];
+  for (const [fen, z, verwacht] of T) { const r = herkenTactiek(fen, z); ok((r ? r[0] : null) === verwacht, `tactiek ${z}: ${r ? r[0] : null}`); }
+  const [uitleg] = legGevolgUit("r1bqkbnr/pppp1ppp/B1n5/4p3/4P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 0 1", ["b7a6"], { cp: 300 }, "w");
+  ok(uitleg.includes("loper"), "uitleg materiaalverlies: " + uitleg);
+
+  // 2. Stockfish in de browser
+  const t0 = Date.now();
+  const a = await engine.analyse(new Chess().fen(), { diepte: 12 });
+  ok(a.length && a[0].pv.length > 3, `stockfish diepte 12 in ${Date.now() - t0} ms: ${a[0].pv.slice(0, 3).join(" ")}`);
+  const m = await engine.analyse("6k1/5ppp/8/8/8/8/8/K3R3 w - - 0 1", { diepte: 8 });
+  ok(m[0].score.mate === 1 && m[0].pv[0] === "e1e8", "stockfish vindt mat in 1");
+
+  // 3. partij met coach: een blunder (Ba6??) moet een waarschuwing geven
+  localStorage.clear();
+  localStorage.setItem("schaaktrainer-profiel", JSON.stringify({ rating: 700, lopend: {
+    fen: "", zetten: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"], kleur: "w", rating: 500, auto: false,
+    naam: "Beginner", coach: true, terugnames: 0 } }));
+  const f = document.getElementById("f");
+  f.src = "../index.html?test#spelen";
+  await totDat(() => f.contentWindow.testBord);
+  const doc = () => f.contentDocument;
+  const tekst = () => doc().querySelector(".berichten").textContent;
+  const status = () => doc().querySelector(".status").textContent;
+  const knop = (t) => [...doc().querySelectorAll(".knop")].find((b) => b.textContent.includes(t));
+  ok(await totDat(() => status() === "Jij bent aan zet"), "partij hervat, speler aan zet");
+  await wacht(4000);   // coach rekent vooruit
+  f.contentWindow.testBord.opties.opZet("c4", "a6");
+  ok(await totDat(() => tekst().includes("Wacht even")), "blunder Ba6 geeft waarschuwing: " + tekst().slice(-160));
+  ok(!!knop("Terugnemen") && !!knop("Toch spelen"), "knoppen Terugnemen / Toch spelen");
+  knop("Terugnemen").click();
+  ok(await totDat(() => status() === "Jij bent aan zet" && tekst().includes("Teruggenomen")), "teruggenomen");
+  const b = f.contentWindow.testBord;
+  ok(b.chess.history().length === 6, "weer 6 zetten op het bord");
+  await wacht(3000);
+  knop("Tip").click(); await wacht(300); knop("Tip").click();
+  ok(await totDat(() => tekst().includes("De beste zet is")), "tip: " + tekst().slice(-60));
+  knop("Wat dreigt er?").click();
+  ok(await totDat(() => /dreig/i.test(tekst().split("Even kijken").pop()) && !tekst().endsWith("…")), "wat dreigt er: " + tekst().slice(-140));
+  b.opties.opZet("d2", "d3");
+  ok(await totDat(() => b.chess.history().length === 8 && status() === "Jij bent aan zet", 40000), "computer antwoordt: " + b.chess.history().slice(-2).join(" "));
+  const p = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  ok(p.lopend && p.lopend.zetten.length === 8, "partij bewaard (8 zetten)");
+
+  // 4. puzzel oplossen
+  f.src = "../index.html?test#puzzels";
+  await totDat(() => f.contentWindow.testPuzzel && f.contentWindow.testPuzzel().status === "aan_zet");
+  const tp = f.contentWindow.testPuzzel;
+  ok(true, `puzzel ${tp().p.id} (±${tp().p.rating}) geladen`);
+  while (tp().status !== "klaar") {
+    await totDat(() => tp().status === "aan_zet" || tp().status === "klaar");
+    if (tp().status === "klaar") break;
+    const u = tp().p.zetten[tp().stap];
+    f.contentWindow.testBord.opties.opZet(u.slice(0, 2), u.slice(2, 4), u[4]);
+    await wacht(900);
+  }
+  ok(f.contentDocument.querySelector(".berichten").textContent.includes("Opgelost"), "puzzel opgelost: " + f.contentDocument.querySelector(".berichten").textContent.slice(0, 80));
+  const p2 = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  ok(p2.gespeeld === 1 && p2.dagen && Object.values(p2.dagen)[0].puzzels === 1, "rating bijgewerkt: " + p2.rating);
+
+  // 5. openingscursus: lijn leren met de pijlen
+  f.src = "../index.html?test#openingen/regels";
+  await totDat(() => f.contentWindow.testBord && f.contentDocument.querySelector(".status"));
+  for (let i = 0; i < 30; i++) {
+    const st = f.contentDocument.querySelector(".status").textContent;
+    if (st === "Lijn klaar") break;
+    const pijl = f.contentWindow.testBord.pijlen[0];
+    if (pijl) f.contentWindow.testBord.opties.opZet(pijl.van, pijl.naar);
+    await wacht(900);
+  }
+  ok(f.contentDocument.querySelector(".status").textContent === "Lijn klaar", "openingslijn geleerd");
+} catch (e) { ok(false, "fout: " + e.stack); }
+fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
+document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");
+</script>
+</body></html>

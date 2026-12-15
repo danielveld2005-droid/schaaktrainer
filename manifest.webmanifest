@@ -1,0 +1,17 @@
+{
+  "name": "Schaaktrainer",
+  "short_name": "Schaak",
+  "description": "Puzzels, spelen met een coach en een openingscursus. Werkt ook offline.",
+  "lang": "nl",
+  "start_url": "./#start",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#262421",
+  "theme_color": "#262421",
+  "icons": [
+    { "src": "iconen/icoon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "iconen/icoon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "iconen/icoon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
