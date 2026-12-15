@@ -2,6 +2,7 @@
 import { teHerhalen } from "./cursus.js";
 import { DAGDOEL, dagGehaald, dagInfo, el, esc, gegevens, profiel, reeks } from "./opslag.js";
 import { eigenKlaar, zwaksteThema } from "./puzzels.js";
+import { controleer } from "./prestaties.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
@@ -48,10 +49,13 @@ export async function startScherm(main, ctx, ga) {
     <div class="kaart klikbaar" data-ga="lessen"><h2>♟ Tactieklessen</h2><p>Wat is een vork, penning of spies? Uitleg + puzzels.</p></div>
     <div class="kaart klikbaar" data-ga="eindspel"><h2>♜ Eindspel</h2><p>Mat zetten met dame of toren, pionnen promoveren.</p></div>
     <div class="kaart klikbaar" data-ga="puzzels/race"><h2>⚡ Puzzelrace</h2><p>Zoveel mogelijk puzzels in 3 minuten.${profiel.snel?.race ? ` Record: ${profiel.snel.race}.` : ""}</p></div>
+    <div class="kaart klikbaar" data-ga="snel/coord"><h2>⊕ Coördinaten</h2><p>Vind zoveel mogelijk velden in 30 seconden.${profiel.snel?.coord_wit ? ` Record: ${profiel.snel.coord_wit}.` : ""}</p></div>
+    <div class="kaart klikbaar" data-ga="snel/zicht"><h2>◉ Bordzicht</h2><p>Kijk 5 seconden, beantwoord dan een vraag uit je hoofd.${profiel.snel?.zicht ? ` Record: ${profiel.snel.zicht}/10.` : ""}</p></div>
   </div>`);
   main.append(s);
   s.querySelector(".dag").onclick = () => ga(doel);
   const verder = s.querySelector(".verder");
   if (verder) verder.onclick = () => ga("spelen");
   s.querySelectorAll("[data-ga]").forEach((k) => (k.onclick = () => ga(k.dataset.ga)));
+  controleer();
 }

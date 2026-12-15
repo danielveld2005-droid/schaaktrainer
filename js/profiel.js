@@ -1,5 +1,6 @@
 // Profiel: grafiek, thema's, partijen, instellingen en een back-up maken/terugzetten.
 import { heeftToken, synchroniseer, zetToken } from "./sync.js";
+import { PRESTATIES, controleer, prestatiesHtml } from "./prestaties.js";
 import { bewaar, el, esc, gegevens, melding, profiel, vervangProfiel, wisProfiel } from "./opslag.js";
 
 function grafiek(punten) {
@@ -14,6 +15,7 @@ function grafiek(punten) {
 
 export async function profielScherm(main, ctx, ga) {
   ctx.titel("Mijn profiel");
+  await controleer();
   const themas = await gegevens("themas");
   const p = profiel;
   const ratings = p.geschiedenis.slice(-150).map((g) => g.rating);
@@ -24,6 +26,10 @@ export async function profielScherm(main, ctx, ga) {
     `<button data-w="${w}" class="${String(p.instellingen[g]) === String(w) ? "aan" : ""}">${t}</button>`).join("")}</div>`;
   const s = el(`<div>
     <div class="kaart"><h2>Puzzelrating: ${p.rating}</h2>${grafiek(ratings)}</div>
+    <div class="knoppen" style="margin-bottom:12px">
+      <button class="knop breed" data-k="week">Weekoverzicht</button>
+      ${lijst.length ? `<button class="knop groen breed" data-k="focus">Focustraining zwakke thema's</button>` : ""}
+    </div>
     <div class="kaart"><h2>Thema's</h2>
       ${lijst.length ? lijst.map(([t, i]) => `<div class="lijst-item" data-thema="${t}" style="background:var(--paneel)">
         <span class="naam">${esc(themas[t][0])}<small>${i.goed}/${i.pogingen} goed · tik om te oefenen</small></span>
@@ -37,6 +43,7 @@ export async function profielScherm(main, ctx, ga) {
         ${x.kleur === "w" ? "wit" : "zwart"} tegen ${esc(x.naam)} (±${x.tegen}) · <span class="${x.uitslag === "gewonnen" ? "goed" : x.uitslag === "verloren" ? "fout" : ""}">${x.uitslag}</span>
         ${x.analyse ? ` · ${x.analyse.nauwkeurigheid}%` : ""} <span class="info">› analyse</span></p>`).join("")}
     </div>
+    <div class="kaart"><h2>Prestaties (${Object.keys(p.prestaties || {}).length}/${PRESTATIES.length})</h2>${prestatiesHtml(esc)}</div>
     <div class="kaart"><h2>Instellingen</h2>
       <h3>Bordkleuren</h3>${keuzes("bord", [["bruin", "Bruin"], ["groen", "Groen"], ["blauw", "Blauw"], ["grijs", "Grijs"]])}
       <h3>Geluid</h3>${keuzes("geluid", [[true, "Aan"], [false, "Uit"]])}
@@ -67,6 +74,9 @@ export async function profielScherm(main, ctx, ga) {
   main.append(s);
   s.querySelectorAll("[data-partij]").forEach((r) => (r.onclick = () => ga(`analyse/${r.dataset.partij}`)));
   s.querySelectorAll("[data-thema]").forEach((r) => (r.onclick = () => ga(`puzzels/${r.dataset.thema}`)));
+  s.querySelector('[data-k="week"]').onclick = () => ga("week");
+  const focus = s.querySelector('[data-k="focus"]');
+  if (focus) focus.onclick = () => ga("puzzels/focus");
   s.querySelectorAll(".keuzes").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => {
     const w = b.dataset.w;
     p.instellingen[g.dataset.g] = w === "true" ? true : w === "false" ? false : w;

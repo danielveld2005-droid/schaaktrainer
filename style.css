@@ -133,3 +133,29 @@ h3 { font-size: 15px; margin: 14px 0 4px; }
 .oranje { color: var(--oranje); }
 .invoer { width: 100%; box-sizing: border-box; padding: 12px; margin: 6px 0 10px; border-radius: 10px;
   border: 1px solid #555; background: #1e1d1b; color: inherit; font: inherit; }
+
+/* ---------- weekoverzicht ---------- */
+.week-tegels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 10px; }
+.week-tegels > div { background: var(--paneel); border-radius: 12px; padding: 10px 12px; }
+.week-dagen { display: flex; gap: 5px; margin-top: 6px; }
+.week-dagen span { width: 14px; height: 14px; border-radius: 50%; background: var(--kaart-hover); }
+.week-dagen span.actief { background: var(--donkergrijs); }
+.week-dagen span.gehaald { background: var(--oranje); box-shadow: inset 0 0 0 4px var(--oranje), inset 0 0 0 7px var(--geel); }
+
+/* ---------- coördinaten en bordzicht ---------- */
+.zonder-co .co { display: none; }
+.veld.flits-goed { box-shadow: inset 0 0 0 100px rgba(120, 200, 100, .75); }
+.veld.flits-fout { box-shadow: inset 0 0 0 100px rgba(230, 100, 90, .75); }
+.coord-doel { font-size: 56px; font-weight: 800; text-align: center; min-height: 64px; letter-spacing: .04em; }
+.bord.verborgen .stuk { visibility: hidden; }
+.bord.verborgen .veld.hint { box-shadow: none; }
+.zicht-opties button.fout { background: var(--rood); }
+
+/* ---------- prestaties ---------- */
+.prestaties { display: grid; gap: 6px; }
+.prestatie { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--paneel); opacity: .45; }
+.prestatie.behaald { opacity: 1; }
+.prestatie .symbool { width: 34px; height: 34px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  background: var(--kaart-hover); font-size: 18px; }
+.prestatie.behaald .symbool { background: var(--geel); color: #2a2216; }
+.prestatie small { display: block; color: var(--grijs); font-size: 12px; }

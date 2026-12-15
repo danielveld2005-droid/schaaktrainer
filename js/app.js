@@ -4,11 +4,13 @@ import { cursusMenu, cursusScherm } from "./cursus.js";
 import { eindspelMenu, eindspelScherm } from "./eindspel.js";
 import { lesScherm, lessenMenu } from "./lessen.js";
 import { raceScherm } from "./race.js";
+import { coordScherm, zichtScherm } from "./snel.js";
 import { spelenScherm } from "./partij.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
 import { startScherm } from "./start.js";
 import { heeftToken, synchroniseer } from "./sync.js";
+import { weekScherm, welkeWeek } from "./week.js";
 
 const main = document.getElementById("app");
 const titel = document.getElementById("titel");
@@ -16,6 +18,7 @@ const extra = document.getElementById("kop-extra");
 const terug = document.getElementById("terug");
 let opruimen = null;
 let teller = 0;
+let weekGetoond = false;
 
 const ctx = {
   titel: (t) => { titel.textContent = t; },
@@ -28,21 +31,28 @@ function ga(route, opnieuw = false) {
 }
 
 async function toon() {
-  const route = location.hash.slice(1) || "start";
+  let route = location.hash.slice(1) || "start";
+  if (route === "start" && !weekGetoond) {   // zondag (of later): eerst het weekoverzicht
+    weekGetoond = true;
+    const w = welkeWeek();
+    if (w) { location.hash = `week/${w.getFullYear()}-${String(w.getMonth() + 1).padStart(2, "0")}-${String(w.getDate()).padStart(2, "0")}`; return; }
+  }
   const [tab, deel] = route.split("/");
   if (opruimen) { try { opruimen(); } catch { /* */ } opruimen = null; }
   const mijn = ++teller;
   main.innerHTML = "";
   main.scrollTop = 0;
   ctx.extra("");
-  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start" }[tab];
+  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start", week: "profiel", snel: "start" }[tab];
   terug.hidden = !deel && !ouder;
-  terug.onclick = () => ga(deel && tab !== "analyse" ? tab : ouder || tab);
+  terug.onclick = () => ga(deel && !["analyse", "week", "snel"].includes(tab) ? tab : ouder || tab);
   const tabKnop = ouder || tab;
   document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tabKnop));
   let r;
   try {
     if (tab === "puzzels" && deel === "race") r = await raceScherm(main, ctx);
+    else if (tab === "snel" && deel === "zicht") r = await zichtScherm(main, ctx);
+    else if (tab === "snel") r = await coordScherm(main, ctx);
     else if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
     else if (tab === "lessen") r = deel ? await lesScherm(main, ctx, deel, ga) : await lessenMenu(main, ctx, ga);
     else if (tab === "eindspel") r = deel ? await eindspelScherm(main, ctx, deel) : await eindspelMenu(main, ctx, ga);
@@ -50,6 +60,7 @@ async function toon() {
     else if (tab === "spelen") r = await spelenScherm(main, ctx, deel === "nieuw");
     else if (tab === "openingen") r = deel ? await cursusScherm(main, ctx, deel) : await cursusMenu(main, ctx, ga);
     else if (tab === "profiel") r = await profielScherm(main, ctx, ga);
+    else if (tab === "week") r = await weekScherm(main, ctx, ga, deel);
     else r = await startScherm(main, ctx, ga);
   } catch (e) {
     console.error(e);

@@ -35,6 +35,14 @@ function verwerk(puzzel, score) {
   return profiel.rating - oud;
 }
 
+/** De zwakste thema's (laagste rating), pas na een paar pogingen per thema. Zelfde regel als op de pc. */
+export function zwaksteThemas(n = 3, min = 3) {
+  const zwak = profiel.partij_zwaktes || {};
+  return Object.entries(profiel.themas).filter(([, i]) => i.pogingen >= min)
+    .sort((a, b) => (a[1].rating - 15 * Math.min(5, zwak[a[0]] || 0)) - (b[1].rating - 15 * Math.min(5, zwak[b[0]] || 0)))
+    .slice(0, n).map(([t]) => t);
+}
+
 export function zwaksteThema(min = 2) {
   const lijst = Object.entries(profiel.themas).filter(([, i]) => i.pogingen >= min);
   if (!lijst.length) return null;
@@ -45,6 +53,10 @@ async function kiesPuzzel(vastThema) {
   const alle = await gegevens("puzzels");
   const gedaan = new Set(profiel.gedaan);
   let thema = vastThema;
+  if (thema === "focus") {   // focustraining: steeds een van je zwakste thema's
+    const zwak = zwaksteThemas();
+    thema = zwak.length ? zwak[Math.floor(Math.random() * zwak.length)] : null;
+  }
   if (!thema && Math.random() < 0.4) thema = zwaksteThema();
   const doel = profiel.rating + (thema ? -50 : 0);
   for (let marge = 60; marge < 3000; marge *= 1.6) {
@@ -99,7 +111,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
     knop("hint").disabled = status !== "aan_zet";
     knop("oplossing").disabled = status !== "aan_zet";
     knop("volgende").style.display = status === "klaar" ? "" : "none";
-    ctx.titel(vastThema ? `Puzzels · ${themaNamen[vastThema][0]}` : "Puzzels");
+    ctx.titel(vastThema === "focus" ? "Focustraining" : vastThema ? `Puzzels · ${themaNamen[vastThema][0]}` : "Puzzels");
   }
 
   function doeZet(uci, anim = true) {

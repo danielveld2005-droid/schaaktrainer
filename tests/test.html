@@ -188,6 +188,42 @@ try {
   ok(fout.includes("klopt niet"), "verkeerde sleutel: " + fout);
   sy.zetToken(null);
   window.fetch = echt;
+
+  // ---------- bordzicht, weekoverzicht, prestaties, focustraining ----------
+  const snelMod = await import("../js/snel.js");
+  let vragenGoed = true;
+  for (let i = 0; i < 80; i++) {
+    const v = snelMod.maakVraag(new Chess("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3"));
+    if (!v.opties.includes(v.juist) || !v.vraag || !v.uitleg) vragenGoed = false;
+  }
+  ok(vragenGoed, "bordzicht: 80 vragen, juiste antwoord altijd tussen de opties");
+  const hang = new Chess("4k3/8/8/3n4/8/8/8/3RK3 w - - 0 1");   // zwart paard op d5 aangevallen door Td1, niet gedekt
+  let hangVraag;
+  for (let i = 0; i < 200 && !hangVraag; i++) { const v = snelMod.maakVraag(hang); if (v.vraag.includes("zwart aangevallen")) hangVraag = v; }
+  ok(hangVraag && hangVraag.juist === "Ja" && hangVraag.velden[0] === "d5", "bordzicht: onbeschermd paard op d5 gevonden");
+  const opMod = await import("../js/opslag.js");
+  const pw = opMod.profiel;
+  const ma = new Date(); ma.setHours(0, 0, 0, 0); ma.setDate(ma.getDate() - ((ma.getDay() + 6) % 7));
+  pw.dagen[opMod.vandaag(ma)] = { puzzels: 12, partijen: 1 };
+  const wkMod = await import("../js/week.js");
+  const wk = wkMod.bereken(ma);
+  ok(wk.puzzels >= 12 && wk.gehaald >= 1 && wk.dagen[0].gehaald && /^\d{4}-W\d\d$/.test(wk.week), `weekoverzicht: ${wk.puzzels} puzzels, ${wk.gehaald}x dagdoel, ${wk.week}`);
+  const prMod = await import("../js/prestaties.js");
+  pw.snel = { ...(pw.snel || {}), zicht: 9 };
+  const nieuwePr = await prMod.controleer();
+  ok(pw.prestaties.zicht_8 && nieuwePr.some((x) => x.includes("Fotografisch")), "prestaties: 9/10 bordzicht geeft 'Fotografisch geheugen'");
+  ok((await prMod.controleer()).length === 0, "prestaties: niet twee keer");
+  const pzMod = await import("../js/puzzels.js");
+  pw.themas = { fork: { rating: 600, pogingen: 5, goed: 2 }, pin: { rating: 900, pogingen: 5, goed: 4 }, mateIn1: { rating: 500, pogingen: 1, goed: 1 } };
+  ok(pzMod.zwaksteThemas().join() === "fork,pin", "focus: zwakste thema's " + pzMod.zwaksteThemas());
+  opMod.bewaar();
+  for (const [route, tekst] of [["#week", "Wat ging goed"], ["#snel/coord", "30 seconden"], ["#snel/zicht", "5 seconden"], ["#puzzels/focus", "Focustraining"], ["#profiel", "Prestaties"]]) {
+    await laad(route);
+    await totDat(() => document.getElementById("f").contentDocument.body.textContent.includes(tekst), 8000);
+    const doc = document.getElementById("f").contentDocument;
+    const goed = doc.body.textContent.includes(tekst) && !doc.body.textContent.includes("Er ging iets mis");
+    ok(goed, `scherm ${route} opent` + (goed ? "" : ": " + doc.body.textContent.replace(/\s+/g, " ").slice(0, 300)));
+  }
 } catch (e) { ok(false, "fout: " + e.stack); }
 fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
 document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");
