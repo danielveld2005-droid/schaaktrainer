@@ -2,7 +2,12 @@
 import { Chess } from "../lib/chess.js";
 import { Bord, PIJL } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
-import { bewaar, el, esc, gegevens, profiel, telDag, wacht } from "./opslag.js";
+import { DAG, bewaar, el, esc, gegevens, profiel, telDag, wacht } from "./opslag.js";
+
+/** Eigen puzzels (uit je geanalyseerde partijen) die nu herhaald moeten worden. */
+export function eigenKlaar() {
+  return (profiel.eigen_puzzels || []).filter((p) => p.volgende <= Date.now()).sort((a, b) => a.volgende - b.volgende);
+}
 
 const verwacht = (speler, puzzel) => 1 / (1 + 10 ** ((puzzel - speler) / 400));
 
@@ -71,6 +76,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
       <button class="knop" data-k="hint">Hint</button>
       <button class="knop" data-k="oplossing">Oplossing</button>
       <button class="knop groen breed" data-k="volgende">Volgende puzzel</button>
+      <button class="knop breed" data-k="race" style="display:${vastThema ? "none" : ""}">⚡ Puzzelrace</button>
     </div></div>`);
   scherm.append(paneel);
   const $ = (s) => paneel.querySelector(s);
@@ -79,6 +85,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
   knop("hint").onclick = hint;
   knop("oplossing").onclick = toonOplossing;
   knop("volgende").onclick = nieuw;
+  knop("race").onclick = () => { location.hash = "puzzels/race"; };
 
   function bericht(tekst, klasse = "", nieuwBlok = false) {
     if (nieuwBlok) $(".berichten").innerHTML = "";
@@ -88,7 +95,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
   function bijwerken() {
     $(".status").textContent = status === "klaar" ? "Klaar" : kleur === "w" ? "Wit aan zet" : "Zwart aan zet";
     $(".status").className = "status " + (status === "klaar" ? "goed" : "");
-    $(".rating").textContent = `jouw rating ${profiel.rating} · puzzel ±${p ? p.rating : "?"}`;
+    $(".rating").textContent = p && p.eigen ? "eigen puzzel" : `jouw rating ${profiel.rating} · puzzel ±${p ? p.rating : "?"}`;
     knop("hint").disabled = status !== "aan_zet";
     knop("oplossing").disabled = status !== "aan_zet";
     knop("volgende").style.display = status === "klaar" ? "" : "none";
@@ -105,6 +112,20 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
 
   async function nieuw() {
     status = "wacht";
+    const eigen = !vastThema && eigenKlaar()[0];
+    if (eigen) {
+      p = { eigen, id: "eigen", fen: eigen.fen, zetten: ["", eigen.beste], rating: "eigen", themas: [] };
+      ch = new Chess(p.fen);
+      kleur = ch.turn();
+      bord.orientatie = kleur;
+      bord.laatste = null; bord.pijlen = []; bord.hintVeld = null;
+      score = 1; hintNiveau = 0; verwerkt = false; stap = 1;
+      bord.teken(ch);
+      bericht(`★ Uit je eigen partij: hier speelde je ${eigen.gespeeldSan} (${eigen.label.toLowerCase()}). Wat was beter?`, "let-op", true);
+      status = "aan_zet";
+      bijwerken();
+      return;
+    }
     p = await kiesPuzzel(vastThema);
     ch = new Chess(p.fen);
     kleur = ch.turn() === "w" ? "b" : "w";   // de eerste zet is van de tegenstander
@@ -123,7 +144,23 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
 
   function klaar(gelukt) {
     status = "klaar";
-    if (!verwerkt) {
+    if (!verwerkt && p.eigen) {
+      verwerkt = true;
+      const e = p.eigen;
+      if (gelukt && score === 1) {
+        e.goed++;
+        e.interval = e.interval ? Math.max(2, Math.round(e.interval * 2.5)) : 1;
+        bericht(`✔ Goed! Deze puzzel komt over ${e.interval} dag${e.interval > 1 ? "en" : ""} terug.`, "goed");
+      } else {
+        e.fout++;
+        e.interval = 0;
+        bericht(`De beste zet was ${e.besteSan}. Deze puzzel komt snel terug.`, "let-op");
+      }
+      if (e.uitleg) bericht(e.uitleg, "info");
+      e.volgende = Date.now() + e.interval * DAG;
+      telDag("puzzels");
+      bewaar();
+    } else if (!verwerkt) {
       verwerkt = true;
       const verschil = verwerk(p, gelukt ? score : 0);
       const teken = verschil >= 0 ? "+" : "";
@@ -180,6 +217,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
     status = "oplossing";
     bijwerken();
     bericht("De oplossing:", "info");
+    if (!p.zetten[0]) stap = Math.max(stap, 1);
     while (stap < p.zetten.length) {
       const u = p.zetten[stap];
       bord.pijlen = [{ van: u.slice(0, 2), naar: u.slice(2, 4), kleur: stap % 2 ? "groen" : PIJL.rood }];

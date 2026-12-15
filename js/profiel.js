@@ -32,8 +32,9 @@ export async function profielScherm(main, ctx, ga) {
     <div class="kaart"><h2>Partijen</h2>
       <p>${p.partijen.length} gespeeld · ${gewonnen} gewonnen · ${remise} remise · ${p.partijen.length - gewonnen - remise} verloren</p>
       <p>De automatische computer speelt nu op ±${p.computer_rating}.</p>
-      ${p.partijen.slice(-5).reverse().map((x) => `<p class="klein">${new Date(x.datum).toLocaleDateString("nl-NL")} ·
-        ${x.kleur === "w" ? "wit" : "zwart"} tegen ${esc(x.naam)} (±${x.tegen}) · <span class="${x.uitslag === "gewonnen" ? "goed" : x.uitslag === "verloren" ? "fout" : ""}">${x.uitslag}</span></p>`).join("")}
+      ${p.partijen.map((x, i) => [x, i]).slice(-8).reverse().map(([x, i]) => `<p class="klein klikbaar" data-partij="${i}">${new Date(x.datum).toLocaleDateString("nl-NL")} ·
+        ${x.kleur === "w" ? "wit" : "zwart"} tegen ${esc(x.naam)} (±${x.tegen}) · <span class="${x.uitslag === "gewonnen" ? "goed" : x.uitslag === "verloren" ? "fout" : ""}">${x.uitslag}</span>
+        ${x.analyse ? ` · ${x.analyse.nauwkeurigheid}%` : ""} <span class="info">› analyse</span></p>`).join("")}
     </div>
     <div class="kaart"><h2>Instellingen</h2>
       <h3>Bordkleuren</h3>${keuzes("bord", [["bruin", "Bruin"], ["groen", "Groen"], ["blauw", "Blauw"], ["grijs", "Grijs"]])}
@@ -53,6 +54,7 @@ export async function profielScherm(main, ctx, ga) {
     <p class="klein" style="text-align:center">Stukken: cburnett (CC BY-SA 3.0) · Stockfish (GPLv3) · chess.js (BSD) · puzzels: Lichess (CC0)</p>
   </div>`);
   main.append(s);
+  s.querySelectorAll("[data-partij]").forEach((r) => (r.onclick = () => ga(`analyse/${r.dataset.partij}`)));
   s.querySelectorAll("[data-thema]").forEach((r) => (r.onclick = () => ga(`puzzels/${r.dataset.thema}`)));
   s.querySelectorAll(".keuzes").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => {
     const w = b.dataset.w;

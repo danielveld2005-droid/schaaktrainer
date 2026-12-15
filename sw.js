@@ -1,12 +1,13 @@
 // Service worker: bewaart alle bestanden op de telefoon, zodat de app zonder internet werkt.
 // Verhoog VERSIE bij elke nieuwe uitgave; dan haalt de telefoon de nieuwe bestanden op.
-const VERSIE = "schaaktrainer-v1";
+const VERSIE = "schaaktrainer-v2";
 const BESTANDEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
-  "js/app.js", "js/bord.js", "js/cursus.js", "js/engine.js", "js/geluid.js", "js/opslag.js",
-  "js/partij.js", "js/profiel.js", "js/puzzels.js", "js/start.js", "js/uitleg.js",
+  "js/analyse.js", "js/app.js", "js/bord.js", "js/cursus.js", "js/eindspel.js", "js/engine.js", "js/geluid.js",
+  "js/lessen.js", "js/opslag.js", "js/partij.js", "js/profiel.js", "js/puzzels.js", "js/race.js", "js/start.js",
+  "js/uitleg.js",
   "lib/chess.js", "lib/stockfish/stockfish-19-lite-single.js", "lib/stockfish/stockfish-19-lite-single.wasm",
-  "data/puzzels.json", "data/cursus.json", "data/themas.json",
+  "data/puzzels.json", "data/cursus.json", "data/themas.json", "data/lessen.json", "data/eindspel.json",
   "iconen/icoon-192.png", "iconen/icoon-512.png", "iconen/icoon-maskable-512.png",
   ...["w", "b"].flatMap((k) => ["P", "N", "B", "R", "Q", "K"].map((s) => `stukken/${k}${s}.png`)),
 ];

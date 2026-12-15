@@ -135,7 +135,8 @@ function partijScherm(main, ctx, spel) {
       voeg("↶ Terugnemen", terugnemen, "groen");
       voeg("Toch spelen", doorspelen);
     } else if (status === "einde") {
-      voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, "groen breed");
+      if (spel.nr !== undefined && ch.history().length >= 4) voeg("Bekijk analyse", () => { location.hash = `analyse/${spel.nr}`; }, "groen");
+      voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, spel.nr !== undefined && ch.history().length >= 4 ? "" : "groen breed");
     } else {
       if (spel.coach) {
         voeg("Tip", tip, "", status === "speler");
@@ -351,6 +352,7 @@ function partijScherm(main, ctx, spel) {
     bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
     profiel.partijen.push({ datum: Date.now(), kleur: spel.kleur, uitslag, tegen: spel.rating, naam: spel.naam,
       coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length });
+    spel.nr = profiel.partijen.length - 1;
     if (spel.auto) {
       const oud = profiel.computer_rating;
       profiel.computer_rating = Math.max(400, Math.min(2000, oud + { gewonnen: 60, remise: 0, verloren: -40 }[uitslag]));

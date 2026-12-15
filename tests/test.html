@@ -12,6 +12,12 @@ const regels = [];
 let fouten = 0;
 const ok = (goed, tekst) => { const r = (goed ? "OK   " : "FOUT ") + tekst; regels.push(r); if (!goed) fouten++; fetch("/resultaat", { method: "POST", body: r }).catch(() => {}); };
 const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+let teller = 0;
+async function laad(hash) {
+  const f = document.getElementById("f"), n = ++teller;
+  f.src = `../index.html?test&n=${n}${hash}`;
+  await totDat(() => f.contentWindow.location.search.endsWith(`n=${n}`) && f.contentDocument.readyState === "complete" && f.contentWindow.testBord !== undefined || f.contentDocument.querySelector(".kaart"));
+}
 async function totDat(fn, ms = 30000) { const t = Date.now(); while (Date.now() - t < ms) { try { if (fn()) return true; } catch {} await wacht(100); } return false; }
 
 try {
@@ -41,7 +47,7 @@ try {
     fen: "", zetten: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"], kleur: "w", rating: 500, auto: false,
     naam: "Beginner", coach: true, terugnames: 0 } }));
   const f = document.getElementById("f");
-  f.src = "../index.html?test#spelen";
+  await laad("#spelen");
   await totDat(() => f.contentWindow.testBord);
   const doc = () => f.contentDocument;
   const tekst = () => doc().querySelector(".berichten").textContent;
@@ -67,7 +73,7 @@ try {
   ok(p.lopend && p.lopend.zetten.length === 8, "partij bewaard (8 zetten)");
 
   // 4. puzzel oplossen
-  f.src = "../index.html?test#puzzels";
+  await laad("#puzzels");
   await totDat(() => f.contentWindow.testPuzzel && f.contentWindow.testPuzzel().status === "aan_zet");
   const tp = f.contentWindow.testPuzzel;
   ok(true, `puzzel ${tp().p.id} (±${tp().p.rating}) geladen`);
@@ -83,7 +89,7 @@ try {
   ok(p2.gespeeld === 1 && p2.dagen && Object.values(p2.dagen)[0].puzzels === 1, "rating bijgewerkt: " + p2.rating);
 
   // 5. openingscursus: lijn leren met de pijlen
-  f.src = "../index.html?test#openingen/regels";
+  await laad("#openingen/regels");
   await totDat(() => f.contentWindow.testBord && f.contentDocument.querySelector(".status"));
   for (let i = 0; i < 30; i++) {
     const st = f.contentDocument.querySelector(".status").textContent;
@@ -93,6 +99,52 @@ try {
     await wacht(900);
   }
   ok(f.contentDocument.querySelector(".status").textContent === "Lijn klaar", "openingslijn geleerd");
+
+  // 6. puzzelrace: één puzzel oplossen
+  await laad("#puzzels/race");
+  await totDat(() => f.contentWindow.testRace && f.contentDocument.querySelector(".start"));
+  f.contentDocument.querySelector(".start").click();
+  const tr = f.contentWindow.testRace;
+  await totDat(() => tr().status === "bezig");
+  const eerste = tr().p[0];
+  while (tr().score === 0 && tr().status === "bezig") {
+    const z = tr().p[2].split(" ")[tr().stap];
+    f.contentWindow.testBord.opties.opZet(z.slice(0, 2), z.slice(2, 4), z[4]);
+    await wacht(700);
+  }
+  ok(tr().score === 1 && tr().p[0] !== eerste, "race: puzzel opgelost, volgende staat klaar");
+
+  // 7. tactiekles: voorbeeld oplossen
+  await laad("#lessen/fork");
+  await totDat(() => f.contentWindow.testBord && f.contentDocument.querySelector(".berichten"));
+  f.contentWindow.testBord.opties.opZet("b5", "c7");
+  ok(await totDat(() => f.contentDocument.querySelector(".berichten").textContent.includes("✔")), "les vork: " + f.contentDocument.querySelector(".berichten").textContent.slice(0, 60));
+
+  // 8. eindspel: computer antwoordt op een zet
+  await laad("#eindspel/dame_mat");
+  await totDat(() => f.contentWindow.testBord && f.contentDocument.querySelector(".status")?.textContent === "Jij bent aan zet");
+  const eb = f.contentWindow.testBord;
+  const zet1 = eb.chess.moves({ verbose: true }).find((m) => m.piece === "q" && !eb.chess.attackers?.(m.to, "b")?.length) || eb.chess.moves({ verbose: true })[0];
+  eb.opties.opZet(zet1.from, zet1.to);
+  ok(await totDat(() => eb.chess.history().length >= 2 || f.contentDocument.querySelector(".status").textContent === "Klaar", 20000), "eindspel: computer verdedigt (" + eb.chess.history().join(" ") + ")");
+
+  // 9. analyse van een partij met een blunder -> eigen puzzel
+  const pr = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  pr.partijen = [{ datum: Date.now(), kleur: "w", uitslag: "verloren", tegen: 500, naam: "Beginner", coach: false, terugnames: 0,
+    zetten: ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "c4a6", "b7a6"] }];
+  pr.eigen_puzzels = [];
+  localStorage.setItem("schaaktrainer-profiel", JSON.stringify(pr));
+  await laad("#analyse/0");
+  ok(await totDat(() => f.contentDocument.body.textContent.includes("nauwkeurigheid"), 60000), "analyse klaar");
+  const at = f.contentDocument.body.textContent;
+  ok(/Ba6[^]*blunder/.test(at) || /Ba6[^]*fout/.test(at), "Ba6 als fout herkend: " + (at.match(/Wat kon beter.{0,80}/) || [""])[0]);
+  const pr2 = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  ok(pr2.eigen_puzzels.length >= 1 && pr2.partijen[0].analyse, `eigen puzzels: ${pr2.eigen_puzzels.length}`);
+  await laad("#puzzels");
+  ok(await totDat(() => f.contentDocument.querySelector(".berichten")?.textContent.includes("eigen partij")), "eigen puzzel komt eerst");
+  const ep = pr2.eigen_puzzels[0];
+  f.contentWindow.testBord.opties.opZet(ep.beste.slice(0, 2), ep.beste.slice(2, 4), ep.beste[4]);
+  ok(await totDat(() => f.contentDocument.querySelector(".berichten").textContent.includes("komt over 1 dag terug")), "eigen puzzel goed -> over 1 dag terug");
 } catch (e) { ok(false, "fout: " + e.stack); }
 fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
 document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");

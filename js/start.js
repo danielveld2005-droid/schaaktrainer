@@ -1,12 +1,14 @@
 // Startscherm: dagtraining met de volgende stap, je reeks, en snel naar alles toe.
 import { teHerhalen } from "./cursus.js";
 import { DAGDOEL, dagGehaald, dagInfo, el, esc, gegevens, profiel, reeks } from "./opslag.js";
-import { zwaksteThema } from "./puzzels.js";
+import { eigenKlaar, zwaksteThema } from "./puzzels.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
   const nogPuzzels = DAGDOEL.puzzels - (dag.puzzels || 0);
   const lijnen = (await teHerhalen()).length;
+  const eigen = eigenKlaar().length;
+  if (eigen) return [`${eigen} eigen ${eigen === 1 ? "fout" : "fouten"} herhalen`, "puzzels"];
   if (nogPuzzels > 0) return [`Nog ${nogPuzzels} puzzel${nogPuzzels === 1 ? "" : "s"}`, "puzzels"];
   if (lijnen) return [`${lijnen} openings${lijnen === 1 ? "lijn" : "lijnen"} herhalen`, "openingen/herhalen"];
   if ((dag.partijen || 0) < DAGDOEL.partijen) return ["Een partij met de coach", "spelen"];
@@ -43,6 +45,9 @@ export async function startScherm(main, ctx, ga) {
     <div class="kaart klikbaar" data-ga="puzzels"><h2>♟ Puzzels</h2><p>Tactiek trainen, aangepast aan jouw zwakke punten.</p></div>
     <div class="kaart klikbaar" data-ga="spelen"><h2>♛ Spelen met coach</h2><p>De coach waarschuwt voor fouten en dreigingen.</p></div>
     <div class="kaart klikbaar" data-ga="openingen"><h2>♝ Openingscursus</h2><p>Van beginner tot gevorderd, met uitleg bij elke zet.</p></div>
+    <div class="kaart klikbaar" data-ga="lessen"><h2>♟ Tactieklessen</h2><p>Wat is een vork, penning of spies? Uitleg + puzzels.</p></div>
+    <div class="kaart klikbaar" data-ga="eindspel"><h2>♜ Eindspel</h2><p>Mat zetten met dame of toren, pionnen promoveren.</p></div>
+    <div class="kaart klikbaar" data-ga="puzzels/race"><h2>⚡ Puzzelrace</h2><p>Zoveel mogelijk puzzels in 3 minuten.${profiel.snel?.race ? ` Record: ${profiel.snel.race}.` : ""}</p></div>
   </div>`);
   main.append(s);
   s.querySelector(".dag").onclick = () => ga(doel);

@@ -6,6 +6,9 @@ Schaaktrainer als web-app: werkt in de browser van je telefoon en ook **zonder i
 - **Puzzels** (Lichess, CC0) die zich aanpassen aan je rating en je zwakste thema's
 - **Spelen met coach**: waarschuwt bij fouten en dreigingen, met tip en terugnemen
 - **Openingscursus** met herhaling op tussenpozen (dezelfde cursus als de pc-versie)
+- **Tactieklessen** (10 thema's) en **eindspeltraining** (5 basiseindspellen tegen Stockfish)
+- **Puzzelrace**: zoveel mogelijk puzzels in 3 minuten
+- **Analyse na een partij**: fouten met uitleg; je fouten worden eigen puzzels met herhaling
 - **Dagtraining** met reeks, **profiel** met grafiek, back-up maken/terugzetten
 
 Alles staat op je eigen telefoon (localStorage); er wordt niets naar een server gestuurd.
@@ -16,7 +19,7 @@ Alles staat op je eigen telefoon (localStorage); er wordt niets naar een server 
 | `index.html`, `style.css` | de pagina en opmaak |
 | `js/` | de schermen (`start`, `puzzels`, `partij`, `cursus`, `profiel`), het bord, Stockfish-koppeling en uitleg |
 | `sw.js` | service worker: bewaart alles voor offline gebruik (verhoog `VERSIE` bij een nieuwe uitgave) |
-| `data/` | puzzels, cursus en thema's, gemaakt met `maak_data.py` uit de pc-versie |
+| `data/` | puzzels (15.000), cursus, lessen, eindspelstellingen en thema's, gemaakt met `maak_data.py` uit de pc-versie |
 | `tests/test.html` | automatische test (open via een lokale webserver) |
 
 Lokaal proberen: `python3 -m http.server 8765` en open <http://localhost:8765>.

@@ -1,5 +1,9 @@
 // Schakelt tussen de schermen (via #adres in de URL) en regelt de offline-modus.
+import { analyseScherm } from "./analyse.js";
 import { cursusMenu, cursusScherm } from "./cursus.js";
+import { eindspelMenu, eindspelScherm } from "./eindspel.js";
+import { lesScherm, lessenMenu } from "./lessen.js";
+import { raceScherm } from "./race.js";
 import { spelenScherm } from "./partij.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
@@ -30,12 +34,18 @@ async function toon() {
   main.innerHTML = "";
   main.scrollTop = 0;
   ctx.extra("");
-  terug.hidden = !deel;
-  terug.onclick = () => ga(tab);
-  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tab));
+  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start" }[tab];
+  terug.hidden = !deel && !ouder;
+  terug.onclick = () => ga(deel && tab !== "analyse" ? tab : ouder || tab);
+  const tabKnop = ouder || tab;
+  document.querySelectorAll("#tabs a").forEach((a) => a.classList.toggle("actief", a.dataset.tab === tabKnop));
   let r;
   try {
-    if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
+    if (tab === "puzzels" && deel === "race") r = await raceScherm(main, ctx);
+    else if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
+    else if (tab === "lessen") r = deel ? await lesScherm(main, ctx, deel, ga) : await lessenMenu(main, ctx, ga);
+    else if (tab === "eindspel") r = deel ? await eindspelScherm(main, ctx, deel) : await eindspelMenu(main, ctx, ga);
+    else if (tab === "analyse") r = await analyseScherm(main, ctx, deel);
     else if (tab === "spelen") r = await spelenScherm(main, ctx, deel === "nieuw");
     else if (tab === "openingen") r = deel ? await cursusScherm(main, ctx, deel) : await cursusMenu(main, ctx, ga);
     else if (tab === "profiel") r = await profielScherm(main, ctx, ga);
