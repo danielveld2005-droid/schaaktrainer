@@ -5,6 +5,7 @@ import { cp, engine, winkans } from "./engine.js";
 import { speel, speelZet } from "./geluid.js";
 import { bewaar, el, esc, profiel, telDag, wacht } from "./opslag.js";
 import { herkenTactiek, legGevolgUit } from "./uitleg.js";
+import { waaromBeste, waaromGespeeld } from "./waarom.js";
 
 const DIEPTE = 12;         // hoe diep de coach rekent
 const STRENGHEID = {
@@ -98,6 +99,7 @@ function partijScherm(main, ctx, spel) {
   const streng = STRENGHEID[profiel.instellingen.strengheid] || STRENGHEID.normaal;
   const niveau = niveauVoor(spel.rating);
   let status = "start", voor = null, tipNiveau = 0, generatie = 0, waarschuwing = null;
+  let laatsteEigen = null, waaromGevraagd = null;   // voor de knop "Waarom?"
   ctx.titel(spel.coach ? "Spelen met coach" : "Partij");
   ctx.extra(`${spel.naam} ±${spel.rating}`);
 
@@ -134,12 +136,14 @@ function partijScherm(main, ctx, spel) {
     if (status === "waarschuwing") {
       voeg("↶ Terugnemen", terugnemen, "groen");
       voeg("Toch spelen", doorspelen);
+      voeg("Waarom?", waarom, "breed");
     } else if (status === "einde") {
       if (spel.nr !== undefined && ch.history().length >= 4) voeg("Bekijk analyse", () => { location.hash = `analyse/${spel.nr}`; }, "groen");
       voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, spel.nr !== undefined && ch.history().length >= 4 ? "" : "groen breed");
     } else {
       if (spel.coach) {
         voeg("Tip", tip, "", status === "speler");
+        voeg("Waarom?", waarom, "", status === "speler" && (tipNiveau > 0 || !!laatsteEigen));
         voeg("Wat dreigt er?", dreiging, "", status === "speler");
       }
       voeg("↶ Terugnemen", terugnemen, "", status === "speler" && ch.history().length >= 2);
@@ -212,6 +216,8 @@ function partijScherm(main, ctx, spel) {
     const gespeeld = (await engine.analyse(fenVoor, { diepte: DIEPTE, zetten: [uci] }))[0];
     if (gen !== generatie) return;
     if (!info || !gespeeld) return beurtComputer();
+    laatsteEigen = { fen: fenVoor, uci, voor: info, na: gespeeld };
+    waaromGevraagd = null;
     const best = cp(info.score), mijn = cp(gespeeld.score);
     const verlies = winkans(best) - winkans(mijn);
     const matToegelaten = gespeeld.score.mate !== undefined && gespeeld.score.mate < 0 && best > -9000;
@@ -287,6 +293,39 @@ function partijScherm(main, ctx, spel) {
       bericht(`De beste zet is ${new Chess(ch.fen()).move(zetVan(u)).san}.`, "info");
     }
     bord.teken();
+    bijwerken();   // knop "Waarom?" kan nu aan
+  }
+
+  // "Waarom?": na een tip waarom de beste zet goed is, anders waarom jouw (laatste) zet goed of minder goed was
+  async function waarom() {
+    if (status === "speler" && tipNiveau > 0) {
+      const fen = ch.fen(), sleutel = "beste " + fen;
+      if (waaromGevraagd === sleutel) return;
+      waaromGevraagd = sleutel;
+      bericht("Even rekenen…", "klein");
+      const gen = generatie;
+      const res = await waaromBeste(fen, spel.kleur, DIEPTE - 2);
+      const b = $(".berichten");
+      if (b.lastElementChild && b.lastElementChild.textContent.startsWith("Even rekenen")) b.lastElementChild.remove();
+      if (gen !== generatie || status !== "speler") return;
+      toonWaarom(res);
+    } else if ((status === "waarschuwing" || status === "speler") && laatsteEigen) {
+      const sleutel = "gespeeld " + laatsteEigen.fen + laatsteEigen.uci;
+      if (waaromGevraagd === sleutel) return;
+      waaromGevraagd = sleutel;
+      const res = waaromGespeeld(laatsteEigen.fen, laatsteEigen.uci, laatsteEigen.voor, laatsteEigen.na, spel.kleur);
+      if (status !== "waarschuwing") { res.pijlen = []; res.regels[0] = "Je vorige zet: " + res.regels[0]; }
+      toonWaarom(res);
+    }
+  }
+
+  function toonWaarom(res) {
+    const blok = el(`<div class="waarom"><p class="info"><b>Waarom?</b> ${esc(res.regels[0])}</p>${res.regels.slice(1).map((r) => `<p>${esc(r)}</p>`).join("")}</div>`);
+    const b = $(".berichten");
+    b.append(blok);
+    while (b.children.length > 4) b.firstElementChild.remove();
+    blok.scrollIntoView({ block: "nearest", behavior: "smooth" });
+    if (res.pijlen.length) { bord.pijlen = res.pijlen; bord.teken(); }
   }
 
   async function dreiging() {
@@ -314,6 +353,7 @@ function partijScherm(main, ctx, spel) {
       ch.undo();
     } else {
       ch.undo(); ch.undo();
+      laatsteEigen = null;
     }
     while (ch.turn() !== spel.kleur && ch.history().length) ch.undo();
     spel.terugnames++;

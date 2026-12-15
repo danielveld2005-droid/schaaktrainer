@@ -15,7 +15,7 @@ const LIJNEN = "abcdefgh";
 const veldNaam = (c, r) => LIJNEN[c] + (r + 1);
 const tegen = (k) => (k === "w" ? "b" : "w");
 
-function aanvallenVan(ch, veld) {
+export function aanvallenVan(ch, veld) {
   // alle velden die het stuk op `veld` aanvalt
   const stuk = ch.get(veld);
   const uit = [];
@@ -156,7 +156,7 @@ export function opsomming(stukken) {
   return delen.slice(0, -1).join(", ") + " en " + delen[delen.length - 1];
 }
 
-function ruilWeg(verloren, gewonnen) {
+export function ruilWeg(verloren, gewonnen) {
   const v = verloren.filter((p) => !p.startsWith("=")), g = gewonnen.filter((p) => !p.startsWith("="));
   for (const p of [...v]) {
     const i = g.indexOf(p);

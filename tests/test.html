@@ -216,6 +216,20 @@ try {
   const pzMod = await import("../js/puzzels.js");
   pw.themas = { fork: { rating: 600, pogingen: 5, goed: 2 }, pin: { rating: 900, pogingen: 5, goed: 4 }, mateIn1: { rating: 500, pogingen: 1, goed: 1 } };
   ok(pzMod.zwaksteThemas().join() === "fork,pin", "focus: zwakste thema's " + pzMod.zwaksteThemas());
+  // ---------- coach: Waarom? ----------
+  const wm = await import("../js/waarom.js");
+  const ital = "r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 2 3";
+  const d4 = wm.beschrijfZet(ital, "d2d4");
+  ok(d4[0] === "neemt het centrum in" && d4[1]?.startsWith("opent de weg voor"), "beschrijfZet d4: " + d4);
+  ok(wm.beschrijfZet("rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1", "g1f3")[0] === "ontwikkelt het paard", "beschrijfZet Nf3");
+  const hangt = "r1bqkb1r/pppp1ppp/2n2n2/4p2Q/2B1P3/8/PPPP1PPP/RNB1K1NR w KQkq - 4 4";
+  const [vf] = await engine.analyse(hangt, { diepte: 10 });
+  const [nf] = await engine.analyse(hangt, { diepte: 10, zetten: ["b1c3"] });
+  const wg = wm.waaromGespeeld(hangt, "b1c3", vf, nf, "w");
+  ok(wg.regels.some((r) => r.includes("Nxh5")) && wg.regels.some((r) => r.startsWith("Qxf7#")) && wg.pijlen[0]?.naar === "h5",
+    "waarom: Nc3 laat de dame hangen, Qxf7# was beter: " + wg.regels.join(" | "));
+  const wb = await wm.waaromBeste(ital, "w", 10);
+  ok(wb.regels.length >= 2 && wb.pijlen.length === 1 && !wb.regels.join(" ").includes("undefined"), "waarom beste: " + wb.regels.join(" | "));
   opMod.bewaar();
   for (const [route, tekst] of [["#week", "Wat ging goed"], ["#snel/coord", "30 seconden"], ["#snel/zicht", "5 seconden"], ["#puzzels/focus", "Focustraining"], ["#profiel", "Prestaties"]]) {
     await laad(route);

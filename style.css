@@ -159,3 +159,7 @@ h3 { font-size: 15px; margin: 14px 0 4px; }
   background: var(--kaart-hover); font-size: 18px; }
 .prestatie.behaald .symbool { background: var(--geel); color: #2a2216; }
 .prestatie small { display: block; color: var(--grijs); font-size: 12px; }
+
+/* ---------- coach: Waarom? ---------- */
+.berichten .waarom { background: var(--paneel); border-radius: 10px; padding: 8px 10px; margin: 6px 0; }
+.berichten .waarom p { margin: 4px 0; }
