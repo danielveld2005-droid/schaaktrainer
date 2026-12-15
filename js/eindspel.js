@@ -3,7 +3,7 @@ import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { engine } from "./engine.js";
 import { speel, speelZet } from "./geluid.js";
-import { bewaar, el, esc, gegevens, profiel, wacht } from "./opslag.js";
+import { bewaar, el, esc, gegevens, profiel, telWeek, wacht } from "./opslag.js";
 
 const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 
@@ -150,6 +150,7 @@ export async function eindspelScherm(main, ctx, id) {
     info.pogingen++;
     if (gelukt) {
       info.gelukt++;
+      telWeek("eindspel");
       if (les.doel === "mat" && (!info.record || zetten < info.record)) {
         info.record = zetten;
         bericht(`★ Nieuw record: mat in ${zetten} zetten!`, "let-op");

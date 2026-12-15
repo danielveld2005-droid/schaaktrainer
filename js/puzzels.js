@@ -2,7 +2,7 @@
 import { Chess } from "../lib/chess.js";
 import { Bord, PIJL } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
-import { DAG, bewaar, el, esc, gegevens, profiel, telDag, wacht } from "./opslag.js";
+import { DAG, bewaar, el, esc, gegevens, profiel, telDag, telWeek, wacht } from "./opslag.js";
 
 /** Eigen puzzels (uit je geanalyseerde partijen) die nu herhaald moeten worden. */
 export function eigenKlaar() {
@@ -20,6 +20,7 @@ function verwerk(puzzel, score) {
   const oud = profiel.rating;
   profiel.rating = Math.round(oud + k * (score - verwacht(oud, puzzel.rating)));
   for (const t of puzzel.themas) {
+    telWeek(`thema:${t}`);
     const info = themaInfo(t);
     info.rating = Math.round(info.rating + 40 * (score - verwacht(info.rating, puzzel.rating)));
     info.pogingen++;

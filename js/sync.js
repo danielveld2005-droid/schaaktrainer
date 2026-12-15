@@ -1,6 +1,6 @@
 // Voortgang synchroniseren met de pc-versie, via een geheime gist op GitHub.
 // Zelfde regels als sync.py in de pc-versie: zie daar voor de uitleg van het gedeelde formaat.
-import { bewaar, profiel } from "./opslag.js";
+import { bewaar, dezeWeek, profiel } from "./opslag.js";
 
 const OMSCHRIJVING = "Schaaktrainer sync (niet verwijderen)";
 const BESTAND = "schaaktrainer.json";
@@ -46,7 +46,8 @@ function naarGedeeld(p) {
   for (const x of p.partijen) x.sleutel ||= `web-${x.datum}`;
   return {
     versie: 1,
-    apparaten: { [p.apparaat_id]: { naam: "telefoon", dagen: p.dagen_eigen, laatst: Date.now() } },
+    apparaten: { [p.apparaat_id]: { naam: "telefoon", dagen: p.dagen_eigen, laatst: Date.now(),
+      ...(p.week_eigen ? { week: p.week_eigen } : {}) } },
     puzzels: { rating: p.rating, gespeeld: p.gespeeld, themas: p.themas,
       laatste: Math.max(0, ...p.geschiedenis.map((g) => g.tijd)) },
     geschiedenis: p.geschiedenis, gedaan: p.gedaan, cursus: p.cursus,
@@ -54,6 +55,8 @@ function naarGedeeld(p) {
     partijen: p.partijen.map(({ analyse, ...x }) => x),
     computer: { rating: p.computer_rating, tijd: p.computer_tijd || 0 },
     snel: p.snel || {}, eindspel: p.eindspel || {}, lessen: p.lessen || {},
+    ...(p.weekplan ? { weekplan: p.weekplan } : {}),
+    ...(p.denkcheck ? { denkcheck: p.denkcheck } : {}),
   };
 }
 
@@ -64,7 +67,21 @@ function vanGedeeld(p, g) {
   const analyses = Object.fromEntries(p.partijen.filter((x) => x.analyse).map((x) => [x.sleutel, x.analyse]));
   p.partijen = g.partijen.map((x) => (analyses[x.sleutel] ? { ...x, analyse: analyses[x.sleutel] } : { ...x }));
   p.dagen = dagenSamen(g.apparaten);
+  if (g.weekplan) p.weekplan = g.weekplan;
+  if (g.denkcheck) p.denkcheck = g.denkcheck;
+  p.week_anderen = weekAnderen(g.apparaten, p.apparaat_id);
 }
+
+/** Wat de andere apparaten (de pc) deze week voor het weekplan deden, opgeteld. */
+export function weekAnderen(apparaten, eigenId) {
+  const week = dezeWeek(), gedaan = {};
+  for (const [id, a] of Object.entries(apparaten))
+    if (id !== eigenId && a.week?.week === week)
+      for (const [k, n] of Object.entries(a.week.gedaan || {})) gedaan[k] = (gedaan[k] || 0) + n;
+  return { week, gedaan };
+}
+
+const weekGetal = (w) => { const [j, n] = w.split("-W"); return Number(j) * 100 + Number(n); };
 
 // ---------- samenvoegen ----------
 function dagenSamen(apparaten) {
@@ -124,6 +141,11 @@ export function voegSamen(a, b) {
     m.eindspel[k] = r;
   }
   m.lessen = { ...b.lessen, ...a.lessen };
+  // weekplan: nieuwste week wint; binnen dezelfde week het plan dat het eerst gemaakt is (zoals sync.py)
+  const plannen = [a.weekplan, b.weekplan].filter(Boolean);
+  if (plannen.length) m.weekplan = plannen.sort((x, y) => weekGetal(y.week) - weekGetal(x.week) || (x.gemaakt || 0) - (y.gemaakt || 0))[0];
+  const dc = [a.denkcheck, b.denkcheck].filter(Boolean);
+  if (dc.length) m.denkcheck = dc.sort((x, y) => (y.gedaan || 0) - (x.gedaan || 0))[0];
   return m;
 }
 

@@ -4,7 +4,7 @@ import { cursusMenu, cursusScherm } from "./cursus.js";
 import { eindspelMenu, eindspelScherm } from "./eindspel.js";
 import { lesScherm, lessenMenu } from "./lessen.js";
 import { raceScherm } from "./race.js";
-import { coordScherm, zichtScherm } from "./snel.js";
+import { coordScherm, dreigingScherm, zichtScherm } from "./snel.js";
 import { spelenScherm } from "./partij.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
@@ -56,6 +56,7 @@ async function toon() {
   try {
     if (tab === "puzzels" && deel === "race") r = await raceScherm(main, ctx);
     else if (tab === "snel" && deel === "zicht") r = await zichtScherm(main, ctx);
+    else if (tab === "snel" && deel === "dreiging") r = await dreigingScherm(main, ctx);
     else if (tab === "snel") r = await coordScherm(main, ctx);
     else if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
     else if (tab === "lessen") r = deel ? await lesScherm(main, ctx, deel, ga) : await lessenMenu(main, ctx, ga);

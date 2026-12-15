@@ -264,3 +264,15 @@ h3 { font-size: 15px; margin: 14px 0 4px; }
 .zetten sub { font-size: 9px; margin-left: 1px; }
 .paneel .extra { margin-top: 8px; }
 .paneel .extra:empty { display: none; }
+
+/* ---------- denkcheck: aangetikte velden ---------- */
+.veld.gemarkeerd::before { content: ""; position: absolute; inset: 6%; border: 4px solid var(--oranje); border-radius: 50%; z-index: 3; pointer-events: none; }
+
+/* ---------- weekplan op het startscherm ---------- */
+.weekplan .rij { align-items: baseline; justify-content: space-between; }
+.weekplan .taak { display: grid; grid-template-columns: 20px 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 4px; border-radius: 8px; }
+.weekplan .taak.klikbaar:active { background: var(--kaart-hover); }
+.weekplan .taak .balk { grid-column: 2 / 4; margin: 0; height: 5px; }
+.weekplan .taak.af .naam { color: var(--grijs); text-decoration: line-through; }
+.weekplan .taak .balk div { background: var(--oranje); }
+.weekplan .taak.af .balk div { background: var(--groen); }

@@ -58,6 +58,24 @@ export function telDag(soort) {
   }
 }
 
+// ---------- weekplan (zelfde regels als trainer.py op de pc) ----------
+/** ISO-week, zoals op de pc: "2026-W51". */
+export function dezeWeek(d = new Date()) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dag = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dag);
+  const jaar = t.getUTCFullYear();
+  const week = Math.ceil(((t - Date.UTC(jaar, 0, 1)) / 86400000 + 1) / 7);
+  return `${jaar}-W${String(week).padStart(2, "0")}`;
+}
+
+/** Telt mee voor het weekplan: 'dreiging', 'partij', 'eindspel', 'herhalen' of 'thema:<naam>'. */
+export function telWeek(sleutel, n = 1) {
+  const week = dezeWeek();
+  if (profiel.week_eigen?.week !== week) profiel.week_eigen = { week, gedaan: {} };
+  profiel.week_eigen.gedaan[sleutel] = (profiel.week_eigen.gedaan[sleutel] || 0) + n;
+}
+
 // Kleurthema (warm, nacht, dag) op de pagina zetten
 const KOPKLEUR = { warm: "#262421", nacht: "#121826", dag: "#f6f1e7" };
 export function zetKleur() {

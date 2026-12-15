@@ -3,6 +3,7 @@ import { teHerhalen } from "./cursus.js";
 import { DAGDOEL, dagGehaald, dagInfo, el, esc, gegevens, profiel, reeks } from "./opslag.js";
 import { eigenKlaar, zwaksteThema } from "./puzzels.js";
 import { controleer } from "./prestaties.js";
+import { weekRoute, weekplan } from "./weekplan.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
@@ -13,6 +14,8 @@ export async function volgendeStap() {
   if (nogPuzzels > 0) return [`Nog ${nogPuzzels} puzzel${nogPuzzels === 1 ? "" : "s"}`, "puzzels"];
   if (lijnen) return [`${lijnen} openings${lijnen === 1 ? "lijn" : "lijnen"} herhalen`, "openingen/herhalen"];
   if ((dag.partijen || 0) < DAGDOEL.partijen) return ["Een partij met de coach", "spelen"];
+  const open = (await weekplan()).taken.find((t) => t.gedaan < t.doel);
+  if (open) return [open.kort, weekRoute(open.sleutel)];
   return [null, "puzzels"];
 }
 
@@ -25,6 +28,7 @@ const MODI = [
   ["snel", "puzzels/race", "Puzzelrace", "Zoveel mogelijk puzzels in 3 minuten.", "⚡"],
   ["snel", "snel/coord", "Coördinaten", "Vind zoveel mogelijk velden in 30 seconden.", "⊕"],
   ["snel", "snel/zicht", "Bordzicht", "Kijk 5 seconden, beantwoord dan een vraag.", "◉"],
+  ["coach", "snel/dreiging", "Dreigingen", "Wat dreigt de tegenstander? Leer kijken vóór je zet.", "⚠"],
 ];
 
 export function icoon(teken) {
@@ -50,7 +54,10 @@ export async function startScherm(main, ctx, ga) {
   const uur = new Date().getHours();
   const groet = uur < 6 ? "Goedenacht" : uur < 12 ? "Goedemorgen" : uur < 18 ? "Goedemiddag" : "Goedenavond";
   const eigen = eigenKlaar().length;
-  const records = { "puzzels/race": profiel.snel?.race, "snel/coord": profiel.snel?.coord_wit, "snel/zicht": profiel.snel?.zicht };
+  const records = { "puzzels/race": profiel.snel?.race, "snel/coord": profiel.snel?.coord_wit, "snel/zicht": profiel.snel?.zicht,
+    "snel/dreiging": profiel.snel?.dreiging };
+  const plan = await weekplan();
+  const af = plan.taken.filter((t) => t.gedaan >= t.doel).length;
   const vink = (k, label) => `<span><span class="${gedaan[k] >= DAGDOEL[k] ? "v" : "o"}">${gedaan[k] >= DAGDOEL[k] ? "✓" : "○"}</span>
     ${label} ${gedaan[k]}/${DAGDOEL[k]}</span>`;
   const s = el(`<div>
@@ -64,6 +71,12 @@ export async function startScherm(main, ctx, ga) {
         <button class="verder-knop dag">${gehaald || !stap ? "Doel gehaald! Nog meer? →" : "Verder: " + esc(stap.charAt(0).toLowerCase() + stap.slice(1)) + " →"}</button></div>
       <div class="vlam ${n ? "" : "uit"}">${VLAM}<b>${n}</b><small>dag${n === 1 ? "" : "en"} op rij</small></div>
     </div>
+    <div class="kaart weekplan"><div class="rij"><h2>Weekplan</h2><span class="klein ${af === plan.taken.length ? "goed" : ""}">${af}/${plan.taken.length} af</span></div>
+      ${plan.reden ? `<p class="klein">Waarom: ${esc(plan.reden)}</p>` : ""}
+      ${plan.taken.map((t) => `<div class="taak ${t.gedaan >= t.doel ? "af" : "klikbaar"}" ${t.gedaan >= t.doel ? "" : `data-ga="${weekRoute(t.sleutel)}"`}>
+        <span class="${t.gedaan >= t.doel ? "goed" : "oranje"}">${t.gedaan >= t.doel ? "✓" : "○"}</span>
+        <span class="naam">${esc(t.tekst)}</span><span class="klein">${Math.min(t.gedaan, t.doel)}/${t.doel}</span>
+        <div class="balk"><div style="width:${Math.round((100 * Math.min(t.gedaan, t.doel)) / t.doel)}%"></div></div></div>`).join("")}</div>
     ${profiel.lopend ? `<div class="kaart klikbaar verder m-coach" style="border-left:4px solid var(--accent)"><h2>▶ Verder met je partij</h2>
       <p>${profiel.lopend.zetten.length} zetten gespeeld tegen ${esc(profiel.lopend.naam)}.</p></div>` : ""}
     <div class="modi">${MODI.map(([m, route, titel, uitleg, teken], i) => `<div class="modus m-${m}" data-ga="${route}">

@@ -1,9 +1,11 @@
 // Snelle training (zoals op de pc): coördinaten zoeken in 30 seconden, en bordzicht
-// (5 seconden naar een stelling kijken, dan een vraag beantwoorden zonder het bord te zien).
+// (5 seconden naar een stelling kijken, dan een vraag beantwoorden zonder het bord te zien),
+// en dreigingen zien (de tegenstander is aan zet: welke zet van hem is gevaarlijk?).
 import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { speel } from "./geluid.js";
-import { bewaar, el, esc, gegevens, profiel } from "./opslag.js";
+import { bewaar, el, esc, gegevens, profiel, telWeek } from "./opslag.js";
+import { legDreigingUit } from "./uitleg.js";
 
 const LIJNEN = "abcdefgh";
 const ALLE_VELDEN = [...LIJNEN].flatMap((l) => [1, 2, 3, 4, 5, 6, 7, 8].map((r) => l + r));
@@ -233,4 +235,104 @@ export async function zichtScherm(main, ctx) {
   melding(`Je krijgt 5 seconden om naar een stelling te kijken. Daarna verdwijnt het bord en krijg je een vraag.${rec ? ` Record: ${rec}/10.` : ""}`);
   bord.teken(new Chess());
   return () => clearInterval(timer);
+}
+
+// ---------- dreigingen zien ----------
+export async function dreigingScherm(main, ctx) {
+  const RONDES = 10;
+  ctx.titel("Dreigingen zien");
+  const alle = (await gegevens("puzzels")).filter((p) => p[2].split(" ").length >= 2).sort((a, b) => a[3] - b[3]);
+  const scherm = el(`<div class="bordscherm"></div>`);
+  main.append(scherm);
+  let ronde = 0, score = 0, status = "wacht", ch = null, ik = "w", pv = [], gebruikt = new Set();
+  let doel = Math.max(450, (profiel.rating || 800) - 150);
+  const bord = new Bord(scherm, {
+    magZetten: () => (status === "vraag" ? ch.turn() : null),
+    opZet: (van, naar, promo) => antwoord(van + naar + (promo || "")),
+  });
+  const paneel = el(`<div class="paneel">
+    <div class="info-regel"><span class="status"></span><span class="klein stand"></span></div>
+    <div class="berichten"></div>
+    <div class="knoppen"><button class="knop breed weet-niet">Ik zie het niet</button>
+      <button class="knop groen breed verder">Start</button></div></div>`);
+  scherm.append(paneel);
+  const $ = (q) => paneel.querySelector(q);
+  const melding = (html) => { $(".berichten").innerHTML = html; };
+
+  function kies() {
+    let lo = 0, hi = alle.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (alle[m][3] < doel) lo = m + 1; else hi = m; }
+    for (let k = 0; k < 40; k++) {
+      const j = Math.max(0, Math.min(alle.length - 1, lo + Math.floor(Math.random() * 241) - 120));
+      if (!gebruikt.has(alle[j][0])) return alle[j];
+    }
+    return willekeurig(alle);
+  }
+
+  function volgende() {
+    if (ronde >= RONDES) { ronde = 0; score = 0; gebruikt = new Set(); }
+    ronde++;
+    const p = kies();
+    gebruikt.add(p[0]);
+    ch = new Chess(p[1]);
+    const zetten = p[2].split(" ");
+    const z = ch.move({ from: zetten[0].slice(0, 2), to: zetten[0].slice(2, 4), promotion: zetten[0][4] });
+    pv = zetten.slice(1);
+    ik = z.color;
+    bord.orientatie = ik;
+    bord.laatste = z;
+    bord.pijlen = [];
+    bord.teken(ch);
+    status = "vraag";
+    melding(`<p>Jij deed net de gele zet. Nu is de <b>tegenstander</b> aan zet. Welke zet van hem is gevaarlijk?
+      Zet zijn stuk op het bord.</p><p class="klein">Tip: kijk naar schaakjes, slagen en aanvallen op je stukken.</p>`);
+    bijwerken();
+  }
+
+  function antwoord(uci) {
+    if (status !== "vraag") return;
+    const fen = ch.fen();
+    let goed = false, san = null;
+    if (uci) {
+      const test = new Chess(fen);
+      try { san = test.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] }).san; } catch { return; }
+      goed = uci.slice(0, 4) === pv[0].slice(0, 4) || test.isCheckmate();
+    }
+    const juist = new Chess(fen).move({ from: pv[0].slice(0, 2), to: pv[0].slice(2, 4), promotion: pv[0][4] }).san;
+    const uitleg = legDreigingUit(fen, pv, ik);
+    if (goed) { score++; doel += 40; speel("goed"); bord.flits(uci.slice(2, 4), true); }
+    else { doel = Math.max(400, doel - 60); speel("fout"); if (uci) bord.flits(uci.slice(2, 4), false); }
+    bord.pijlen = [{ van: pv[0].slice(0, 2), naar: pv[0].slice(2, 4), kleur: "rood" }];
+    bord.teken(ch);
+    status = "antwoord";
+    let html = goed ? `<p class="goed">✔ Goed gezien: ${esc(san)}!</p>`
+      : `<p class="fout">✘ ${san ? `${esc(san)} is niet de gevaarlijkste zet. ` : ""}De dreiging was ${esc(juist)} (rode pijl).</p>`;
+    html += `<p>${esc(uitleg)}</p>`;
+    if (ronde >= RONDES) {
+      const s = snel();
+      s.dreiging_gespeeld = (s.dreiging_gespeeld || 0) + 1;
+      const record = score > (s.dreiging || 0);
+      if (record) s.dreiging = score;
+      telWeek("dreiging");
+      bewaar();
+      html += `<p class="let-op"><b>Klaar: ${score}/${RONDES}. ${record ? "★ Nieuw record!" : `Record: ${s.dreiging}/${RONDES}`}</b></p>`;
+    }
+    melding(html);
+    bijwerken();
+  }
+
+  function bijwerken() {
+    $(".status").textContent = status === "wacht" ? "" : `Stelling ${ronde}/${RONDES}`;
+    $(".stand").textContent = status === "wacht" ? "" : `${score} goed`;
+    $(".weet-niet").style.display = status === "vraag" ? "" : "none";
+    $(".verder").style.display = status === "vraag" ? "none" : "";
+    $(".verder").textContent = status === "wacht" ? "Start" : ronde >= RONDES ? "Nog een ronde" : "Volgende";
+  }
+  $(".verder").onclick = volgende;
+  $(".weet-niet").onclick = () => antwoord(null);
+  const rec = snel().dreiging;
+  melding(`<p>Je ziet een stelling waarin de tegenstander aan zet is. Zie jij wat hij dreigt? 10 stellingen per ronde;
+    ze worden moeilijker als het goed gaat.${rec ? ` Record: ${rec}/10.` : ""}</p>`);
+  bord.teken(new Chess());
+  bijwerken();
 }

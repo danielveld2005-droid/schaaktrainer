@@ -21,6 +21,7 @@ export class Bord {
     this.laatste = null;
     this.pijlen = [];
     this.hintVeld = null;
+    this.markeringen = new Set();   // velden die je aantikt (denkcheck): opties.opTik(veld) beslist
     this.gekozen = null;
     this.wrap = document.createElement("div");
     this.wrap.className = "bord-wrap";
@@ -85,6 +86,7 @@ export class Bord {
       if (veld === this.gekozen) klassen += " gekozen";
       if (veld === schaakVeld) klassen += " schaak";
       if (veld === this.hintVeld) klassen += " hint";
+      if (this.markeringen.has(veld)) klassen += " gemarkeerd";
       if (doelen.has(veld)) klassen += " doel" + (stuk ? " bezet" : "");
       v.className = klassen;
       let html = "";
@@ -144,8 +146,9 @@ export class Bord {
 
   // ---------- invoer ----------
   neer(e) {
-    const kleur = this.opties.magZetten();
     const veld = this.veldBij(e);
+    if (veld && this.opties.opTik?.(veld)) { e.preventDefault(); return; }
+    const kleur = this.opties.magZetten();
     if (!veld || !kleur || this.promotieOpen) return;
     e.preventDefault();
     if (this.gekozen && this.gekozen !== veld && this.doelen(this.gekozen).includes(veld)) {

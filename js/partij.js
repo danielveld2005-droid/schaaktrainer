@@ -3,8 +3,8 @@ import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { cp, engine, winkans } from "./engine.js";
 import { speel, speelZet } from "./geluid.js";
-import { bewaar, el, esc, profiel, telDag, wacht } from "./opslag.js";
-import { herkenTactiek, legGevolgUit } from "./uitleg.js";
+import { bewaar, el, esc, profiel, telDag, telWeek, wacht } from "./opslag.js";
+import { forcerendeZetten, herkenTactiek, hetStuk, inGevaar, legGevolgUit } from "./uitleg.js";
 import { waaromBeste, waaromGespeeld } from "./waarom.js";
 
 const DIEPTE = 12;         // hoe diep de coach rekent
@@ -52,6 +52,7 @@ export function spelenScherm(main, ctx, opnieuw) {
   if (profiel.lopend && !opnieuw) return partijScherm(main, ctx, profiel.lopend);
   ctx.titel("Spelen");
   const keuze = profiel.laatsteKeuze || { kleur: "wit", niveau: 0, coach: true };
+  keuze.denkcheck = profiel.denkcheck_aan !== false;
   const s = el(`<div>
     <div class="kaart"><h2>Tegen de computer</h2>
       <p>Met de coach: hij waarschuwt bij fouten en dreigingen, en je mag terugnemen. Zonder coach speel je op eigen kracht.</p></div>
@@ -59,12 +60,15 @@ export function spelenScherm(main, ctx, opnieuw) {
     <h3>Tegenstander</h3><div class="keuzes" data-g="niveau"></div>
     <p class="klein auto"></p>
     <h3>Coach</h3><div class="keuzes" data-g="coach"></div>
+    <div class="denk"><h3>Denkcheck</h3><div class="keuzes" data-g="denkcheck"></div>
+      <p class="klein">De coach vraagt soms vóór je zet welke stukken van jou weg kunnen. Zo leer je eerst kijken.</p></div>
     <button class="knop groen" data-k="start">Start partij</button></div>`);
   main.append(s);
   const groepen = {
     kleur: [["wit", "Wit"], ["zwart", "Zwart"], ["willekeurig", "Willekeurig"]],
     niveau: NIVEAUS.map((n, i) => [i, n.rating ? `${n.naam} (±${n.rating})` : n.naam]),
     coach: [[true, "Met coach"], [false, "Zonder coach"]],
+    denkcheck: [[true, "Aan"], [false, "Uit"]],
   };
   const teken = () => {
     for (const [g, opties] of Object.entries(groepen)) {
@@ -76,12 +80,14 @@ export function spelenScherm(main, ctx, opnieuw) {
         h.append(b);
       }
     }
+    s.querySelector(".denk").style.display = keuze.coach ? "" : "none";
     s.querySelector(".auto").textContent = keuze.niveau === 0
       ? `Automatisch past zich aan: nu ±${profiel.computer_rating}. Win je, dan wordt hij sterker.` : "";
   };
   teken();
   s.querySelector('[data-k="start"]').onclick = () => {
     profiel.laatsteKeuze = keuze;
+    profiel.denkcheck_aan = keuze.denkcheck;
     const kleur = keuze.kleur === "willekeurig" ? (Math.random() < 0.5 ? "w" : "b") : keuze.kleur === "wit" ? "w" : "b";
     const rating = NIVEAUS[keuze.niveau].rating || profiel.computer_rating;
     profiel.lopend = { fen: new Chess().fen(), zetten: [], kleur, rating, auto: keuze.niveau === 0,
@@ -105,9 +111,16 @@ function partijScherm(main, ctx, spel) {
 
   const scherm = el(`<div class="bordscherm"></div>`);
   main.append(scherm);
+  let check = null, sindsCheck = 0;   // denkcheck: eerst kijken, dan zetten
   const bord = new Bord(scherm, {
     magZetten: () => (status === "speler" ? spel.kleur : null),
     opZet: (van, naar, promo, anim) => spelerZet(van + naar + (promo || ""), anim),
+    opTik: (veld) => {
+      if (status !== "denkcheck") return false;
+      if (bord.markeringen.has(veld)) bord.markeringen.delete(veld); else bord.markeringen.add(veld);
+      bord.teken();
+      return true;
+    },
   });
   bord.orientatie = spel.kleur;
   const paneel = el(`<div class="paneel">
@@ -133,7 +146,10 @@ function partijScherm(main, ctx, spel) {
       b.disabled = !aan;
       k.append(b);
     };
-    if (status === "waarschuwing") {
+    if (status === "denkcheck") {
+      voeg("Klaar ✓", () => checkKlaar(), "groen");
+      voeg("Overslaan", () => checkKlaar(true));
+    } else if (status === "waarschuwing") {
       voeg("↶ Terugnemen", terugnemen, "groen");
       voeg("Toch spelen", doorspelen);
       voeg("Waarom?", waarom, "breed");
@@ -155,6 +171,7 @@ function partijScherm(main, ctx, spel) {
     const st = $(".status");
     if (status === "einde") { st.textContent = spel.uitslagTekst || "Afgelopen"; st.className = "status"; }
     else if (status === "speler" || status === "waarschuwing") { st.textContent = "Jij bent aan zet"; st.className = "status goed"; }
+    else if (status === "denkcheck") { st.textContent = "Denkcheck: wat kan er weg?"; st.className = "status info"; }
     else { st.textContent = "De computer denkt na…"; st.className = "status klein"; }
     const h = ch.history();
     let z = "";
@@ -185,11 +202,72 @@ function partijScherm(main, ctx, spel) {
     beurtStart = Date.now();
     tipNiveau = 0;
     voor = null;
+    sindsCheck++;
+    if (spel.coach && moetDenkcheck()) startDenkcheck();
     bijwerken();
     if (!spel.coach) return;
     const gen = generatie, fen = ch.fen();
     voor = engine.analyse(fen, { diepte: DIEPTE }).then((r) => r[0]);
     const info = await voor;
+    if (gen !== generatie) return;
+    if (status === "denkcheck") { check.daarna = () => dreigingKijken(gen, fen, info); return; }
+    if (status !== "speler") return;
+    await dreigingKijken(gen, fen, info);
+  }
+
+  // ---------- denkcheck ----------
+  function moetDenkcheck() {
+    if (profiel.denkcheck_aan === false || ch.history().length < 6 || sindsCheck < 3 || ch.inCheck()) return false;
+    const echt = Object.keys(inGevaar(ch.fen(), spel.kleur)).length > 0;
+    return Math.random() < (echt ? 0.7 : 0.2);
+  }
+  function startDenkcheck() {
+    sindsCheck = 0;
+    status = "denkcheck";
+    check = { gevaar: inGevaar(ch.fen(), spel.kleur), daarna: null };
+    bord.markeringen.clear();
+    bericht("Denkcheck! Kijk eerst, zet dan. Welke van jouw stukken kunnen nu weg? Tik ze aan op het bord en druk op Klaar. Staat niets in gevaar? Druk dan meteen op Klaar.", "info");
+    speel("schaak");
+  }
+  function checkKlaar(overslaan = false) {
+    if (status !== "denkcheck") return;
+    const gevaar = check.gevaar, velden = Object.keys(gevaar);
+    const gekozen = [...bord.markeringen].filter((v) => ch.get(v)?.color === spel.kleur);
+    bord.markeringen.clear();
+    if (!overslaan) {
+      const goed = gekozen.filter((v) => gevaar[v]), gemist = velden.filter((v) => !gekozen.includes(v));
+      const onterecht = gekozen.filter((v) => !gevaar[v]);
+      const delen = [];
+      if (!velden.length) delen.push(gekozen.length ? "Er stond niets van jou in gevaar." : "✔ Klopt: er staat niets van jou in gevaar.");
+      for (const v of goed) { delen.push(`✔ Goed gezien: ${gevaar[v]}.`); bord.flits(v, true); }
+      for (const v of gemist) { delen.push(`✘ Gemist: ${gevaar[v]}.`); bord.flits(v, false); }
+      for (const v of onterecht) {
+        const reden = ch.attackers(v, spel.kleur === "w" ? "b" : "w").length ? "hij is goed gedekt" : "niemand valt hem aan";
+        const naam = hetStuk(ch.get(v).type);
+        delen.push(`~ ${naam[0].toUpperCase() + naam.slice(1)} op ${v} staat veilig: ${reden}.`);
+      }
+      const helemaal = gemist.length === 0 && onterecht.length === 0;
+      bericht(delen.join(" "), helemaal ? "goed" : gemist.length ? "fout" : "let-op");
+      const [schaak, slag] = forcerendeZetten(ch.fen());
+      const kansen = [];
+      if (schaak.length) kansen.push("schaak geven kan met " + schaak.slice(0, 4).join(", "));
+      if (slag.length) kansen.push("slaan kan met " + slag.slice(0, 4).join(", "));
+      if (kansen.length) bericht(`En jouw kansen: ${kansen.join("; ")}. Is er één goed?`, "klein");
+      const st = (profiel.denkcheck ||= { gedaan: 0, goed: 0 });
+      st.gedaan++;
+      if (helemaal) st.goed++;
+      bewaar();
+      speel(helemaal ? "goed" : "fout");
+    }
+    status = "speler";
+    bord.teken();
+    bijwerken();
+    const daarna = check.daarna;
+    check = null;
+    if (daarna) daarna();
+  }
+
+  async function dreigingKijken(gen, fen, info) {
     if (gen !== generatie || status !== "speler") return;
     // dreigt er iets? (nulzet)
     if (ch.inCheck()) return;
@@ -463,6 +541,7 @@ function partijScherm(main, ctx, spel) {
         bericht(`De automatische computer speelt voortaan op ±${profiel.computer_rating}.`, "klein");
     }
     if (ch.history().length >= 10 || uitslag !== "verloren") telDag("partijen");
+    if (spel.coach) telWeek("partij");
     delete profiel.lopend;
     bewaar();
     speel("einde");

@@ -3,7 +3,7 @@
 import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
-import { DAG, bewaar, el, esc, gegevens, profiel, wacht } from "./opslag.js";
+import { DAG, bewaar, el, esc, gegevens, profiel, telWeek, wacht } from "./opslag.js";
 
 const NODIG = 2;   // zo vaak foutloos op rij = geleerd
 
@@ -227,6 +227,7 @@ export async function cursusScherm(main, ctx, id) {
       inf.gezien = true;
       bericht("Lijn bekeken! Volgende keer speel je hem uit je hoofd.", "goed");
     } else if (fouten === 0) {
+      if (rij) telWeek("herhalen");
       inf.goed_op_rij++;
       if (inf.goed_op_rij >= NODIG) {
         const d = planHerhaling(inf, true);

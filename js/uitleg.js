@@ -165,6 +165,64 @@ export function ruilWeg(verloren, gewonnen) {
   return [v, g];
 }
 
+/**
+ * Stukken van `kleur` die nu weg kunnen: aangevallen en niet gedekt, of aangevallen door iets goedkopers
+ * (zelfde regel als in_gevaar op de pc). Geeft { veld: uitleg }. De koning telt niet mee.
+ */
+export function inGevaar(fen, kleur) {
+  // de tegenstander laten zetten: dan tellen alleen aanvallers die echt kunnen slaan (geen gepende stukken)
+  const delen = fen.split(" ");
+  delen[1] = tegen(kleur); delen[3] = "-";
+  let ander;
+  try { ander = new Chess(delen.join(" ")); } catch { return {}; }
+  const ch = new Chess(fen);
+  const slagen = ander.moves({ verbose: true }).filter((m) => m.captured);
+  const uit = {};
+  for (const rij of ch.board()) for (const s of rij) {
+    if (!s || s.color !== kleur || s.type === "k") continue;
+    const aanvallers = slagen.filter((m) => m.to === s.square);
+    if (!aanvallers.length) continue;
+    const goedkoopst = aanvallers.reduce((a, b) => (WAARDE[b.piece] < WAARDE[a.piece] ? b : a));
+    const gedekt = ch.attackers(s.square, kleur).length > 0;
+    const naam = `${hetStuk(s.type)} op ${s.square}`, door = `${hetStuk(goedkoopst.piece)} op ${goedkoopst.from}`;
+    if (!gedekt) uit[s.square] = `${naam}: aangevallen door ${door} en niet gedekt`;
+    else if (WAARDE[goedkoopst.piece] < WAARDE[s.type]) uit[s.square] = `${naam}: aangevallen door ${door}, die minder waard is`;
+  }
+  return uit;
+}
+
+/** Jouw schaakjes en slagen in deze stelling (SAN), voor de denkcheck. */
+export function forcerendeZetten(fen) {
+  const schaak = [], slag = [];
+  for (const m of new Chess(fen).moves({ verbose: true })) {
+    if (m.san.includes("+") || m.san.includes("#")) schaak.push(m.san);
+    else if (m.captured) slag.push(m.san);
+  }
+  return [schaak, slag];
+}
+
+/** Waarom is pv[0] (van de tegenstander, die in `fen` aan zet is) gevaarlijk voor `ik`? */
+export function legDreigingUit(fen, pv, ik) {
+  const ch = new Chess(fen);
+  let z;
+  try { z = ch.move({ from: pv[0].slice(0, 2), to: pv[0].slice(2, 4), promotion: pv[0][4] }); } catch { return ""; }
+  if (ch.isCheckmate()) return `${z.san} is mat!`;
+  const delen = [];
+  const t = herkenTactiek(fen, pv[0]);
+  if (t) delen.push(`${t[0]}: ${t[1]}`);
+  let lijst = pv.slice(0, 6);
+  const b = new Chess(fen);
+  for (let i = 0; i < lijst.length; i++) {
+    try { b.move({ from: lijst[i].slice(0, 2), to: lijst[i].slice(2, 4), promotion: lijst[i][4] }); }
+    catch { lijst = lijst.slice(0, i); break; }
+    if (b.isCheckmate()) { delen.push(`Na ${lijnSan(fen, lijst.slice(0, i + 1))} sta je mat.`); return delen.join(" "); }
+  }
+  const [, netto, , gewonnen] = materiaalVerloop(fen, lijst, tegen(ik));
+  if (netto > 0 && gewonnen.length) delen.push(`Na ${lijnSan(fen, lijst)} ben je ${opsomming(gewonnen.filter((p) => !p.startsWith("=")))} kwijt.`);
+  else if (!delen.length) delen.push(`Na ${lijnSan(fen, lijst)} sta je duidelijk slechter.`);
+  return delen.join(" ");
+}
+
 export function lijnSan(fen, pv) {
   const ch = new Chess(fen);
   const uit = [];
