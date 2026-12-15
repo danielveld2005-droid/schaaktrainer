@@ -178,9 +178,11 @@ function partijScherm(main, ctx, spel) {
   }
 
   // ---------- beurt van de speler ----------
+  let beurtStart = 0;
   async function beurtSpeler() {
     if (einde()) return;
     status = "speler";
+    beurtStart = Date.now();
     tipNiveau = 0;
     voor = null;
     bijwerken();
@@ -206,6 +208,8 @@ function partijScherm(main, ctx, spel) {
     if (status !== "speler") return;
     const fenVoor = ch.fen();
     bord.pijlen = []; bord.hintVeld = null;
+    if (beurtStart) (spel.denktijd ||= [])[ch.history().length] = Math.round((Date.now() - beurtStart) / 100) / 10;
+    beurtStart = 0;
     doe(uci, anim);
     bewaarStand();
     if (!spel.coach) return beurtComputer();
@@ -259,6 +263,7 @@ function partijScherm(main, ctx, spel) {
     const moves = ch.moves({ verbose: true });
     let uci;
     if (moves.length === 1) uci = moves[0].from + moves[0].to + (moves[0].promotion || "");
+    else if ((niveau.rating || 1000) < 2000) uci = await menselijkeZet(moves, niveau);
     else if (Math.random() < niveau.willekeurig) {
       const m = moves[Math.floor(Math.random() * moves.length)];
       uci = m.from + m.to + (m.promotion || "");
@@ -271,11 +276,66 @@ function partijScherm(main, ctx, spel) {
       uci = kand[kand.length - 1][0];
       for (let i = 0; i < kand.length; i++) { r -= gewichten[i]; if (r <= 0) { uci = kand[i][0]; break; } }
     }
-    await wacht(Math.max(0, 500 - (Date.now() - begin)));
+    await wacht(Math.max(0, (denkTijd || 500) - (Date.now() - begin)));
+    denkTijd = 0;
     if (gen !== generatie) return;
     doe(uci);
     bewaarStand();
     beurtSpeler();
+  }
+
+  // Een computer die speelt als een mens van zijn niveau (zelfde regels als de pc-versie):
+  // minder diep rekenen, voorkeur voor 'natuurlijke' zetten, en kort of lang nadenken.
+  let denkTijd = 0;
+  const KIJK = [[600, 1], [850, 2], [1100, 3], [1350, 5], [1700, 7]];
+  function natuurlijk(m, ply) {
+    let bonus = 0;
+    const h = ch.history({ verbose: true }), vorige = h[h.length - 1];
+    const tegen = m.color === "w" ? "b" : "w";
+    if (m.captured) {
+      bonus += 25;
+      if (vorige && vorige.to === m.to) bonus += 150;
+      if (!ch.isAttacked(m.to, tegen)) bonus += 30;
+    }
+    if (m.san.includes("+")) bonus += 25;
+    if (ch.isAttacked(m.from, tegen) && !ch.isAttacked(m.from, m.color)) bonus += 45;
+    if (ply < 20) {
+      const achter = m.color === "w" ? "1" : "8";
+      if ("nb".includes(m.piece) && m.from[1] === achter) bonus += 25;
+      if (m.piece === "p" && "de".includes(m.to[0])) bonus += 15;
+      if ("qr".includes(m.piece) && !m.captured) bonus -= 20;
+      if (m.flags.includes("k") || m.flags.includes("q")) bonus += 30;
+    }
+    if (m.piece === "k" && !m.flags.includes("k") && !m.flags.includes("q") && ply < 60) bonus -= 35;
+    return bonus;
+  }
+  async function menselijkeZet(moves, niveau) {
+    const rating = niveau.rating || 1000, ply = ch.history().length;
+    const diepte = (KIJK.find(([g]) => rating < g) || [0, 10])[1];
+    const lijnen = (await engine.analyse(ch.fen(), { diepte, multipv: Math.min(14, moves.length) })).filter((l) => l.pv.length);
+    const perUci = Object.fromEntries(moves.map((m) => [m.from + m.to + (m.promotion || ""), m]));
+    const gewichtNatuur = Math.max(0.2, Math.min(1, (1700 - rating) / 1100));
+    const kand = lijnen.filter((l) => perUci[l.pv[0]]).map((l) => [l.pv[0], cp(l.score) + gewichtNatuur * natuurlijk(perUci[l.pv[0]], ply)]);
+    let uci;
+    if (!kand.length || Math.random() < niveau.willekeurig) {
+      const alle = moves.map((m) => [m.from + m.to + (m.promotion || ""), natuurlijk(m, ply)]).sort((a, b) => b[1] - a[1]);
+      uci = alle[Math.floor(Math.random() * Math.min(4, alle.length))][0];
+    } else {
+      const beste = Math.max(...kand.map((k) => k[1]));
+      const temp = niveau.temp * 0.45;
+      const gewichten = kand.map(([, s]) => Math.exp(-(beste - s) / temp));
+      let r = Math.random() * gewichten.reduce((a, b) => a + b, 0);
+      uci = kand[kand.length - 1][0];
+      for (let i = 0; i < kand.length; i++) { r -= gewichten[i]; if (r <= 0) { uci = kand[i][0]; break; } }
+    }
+    const h = ch.history({ verbose: true }), vorige = h[h.length - 1];
+    if (vorige && vorige.to === uci.slice(2, 4) && perUci[uci]?.captured) denkTijd = 400 + Math.random() * 400;
+    else {
+      const top = lijnen.length ? cp(lijnen[0].score) : 0;
+      const dichtBij = lijnen.filter((l) => top - cp(l.score) < 40).length;
+      denkTijd = Math.min(3000, 600 + Math.random() * 600 + 250 * dichtBij + (ch.inCheck() ? 500 : 0));
+    }
+    return uci;
   }
 
   // ---------- knoppen ----------
@@ -391,7 +451,8 @@ function partijScherm(main, ctx, spel) {
     spel.uitslagTekst = { gewonnen: "Gewonnen!", verloren: "Verloren", remise: "Remise" }[uitslag];
     bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
     profiel.partijen.push({ datum: Date.now(), kleur: spel.kleur, uitslag, tegen: spel.rating, naam: spel.naam,
-      coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length });
+      coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length,
+      denktijd: spel.zetten.map((_, i) => spel.denktijd?.[i] ?? null) });
     spel.nr = profiel.partijen.length - 1;
     setTimeout(() => window.dispatchEvent(new Event("schaaktrainer-partij-klaar")), 3000);
     if (spel.auto) {

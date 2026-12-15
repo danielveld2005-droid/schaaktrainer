@@ -2,6 +2,7 @@
 // Zelfde regels als weekoverzicht.py op de pc. Verschijnt vanzelf op zondag (of later voor de vorige week).
 import { bewaar, dagGehaald, el, esc, gegevens, profiel, vandaag } from "./opslag.js";
 import { zwaksteThemas } from "./puzzels.js";
+import { patronen } from "./zetanalyse.js";
 
 const DAGNAMEN = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 
@@ -65,6 +66,8 @@ function tips(w, themaNamen) {
   if (!w.partijen) letop.push("Geen partijen gespeeld: in een echte partij leer je het meest.");
   else if (w.nauwkeurigheid !== null) (w.nauwkeurigheid >= 75 ? goed : letop).push(`Gemiddelde nauwkeurigheid in je partijen: ${w.nauwkeurigheid}%.`);
   if (w.zwakst.length) letop.push(`Zwakste thema's: ${w.zwakst.map((t) => themaNamen[t]?.[0] || t).join(", ")}. Doe de focustraining!`);
+  const pat = patronen(profiel).map(([t]) => t).filter((t) => !t.includes("Goed bezig"));
+  if (pat.length) letop.push(pat[0]);
   return [goed, letop];
 }
 

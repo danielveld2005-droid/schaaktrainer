@@ -136,9 +136,15 @@ try {
   localStorage.setItem("schaaktrainer-profiel", JSON.stringify(pr));
   await laad("#analyse/0");
   ok(await totDat(() => f.contentDocument.body.textContent.includes("nauwkeurigheid"), 60000), "analyse klaar");
-  const at = f.contentDocument.body.textContent;
-  ok(/Ba6[^]*blunder/.test(at) || /Ba6[^]*fout/.test(at), "Ba6 als fout herkend: " + (at.match(/Wat kon beter.{0,80}/) || [""])[0]);
   const pr2 = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  const ba6 = pr2.partijen[0].analyse.zetten[6];
+  ok(["Blunder", "Fout"].includes(ba6.label) && ba6.cijfer < 50, `Ba6 als fout herkend: ${ba6.label}, cijfer ${ba6.cijfer}`);
+  ok(ba6.alternatieven.length === 3 && ba6.besteLijn.length >= 3 && ba6.regels.length >= 2,
+    "per zet: 3 alternatieven, beste lijn en uitleg: " + ba6.regels.join(" | "));
+  ok(pr2.partijen[0].fouten_info?.length >= 1 && pr2.partijen[0].nauwkeurigheid >= 0, "foutgegevens bewaard voor de patronen");
+  const adoc = f.contentDocument;
+  ok([...adoc.querySelectorAll(".extra button")].some((b) => b.textContent.includes("Probeer zelf")) && adoc.body.textContent.includes("De coach"),
+    "analysescherm: coach, Beste lijn en Probeer zelf");
   ok(pr2.eigen_puzzels.length >= 1 && pr2.partijen[0].analyse, `eigen puzzels: ${pr2.eigen_puzzels.length}`);
   await laad("#puzzels");
   ok(await totDat(() => f.contentDocument.querySelector(".berichten")?.textContent.includes("eigen partij")), "eigen puzzel komt eerst");
@@ -238,6 +244,15 @@ try {
     const goed = doc.body.textContent.includes(tekst) && !doc.body.textContent.includes("Er ging iets mis");
     ok(goed, `scherm ${route} opent` + (goed ? "" : ": " + doc.body.textContent.replace(/\s+/g, " ").slice(0, 300)));
   }
+  // verslagen bij de analyse (zonder Stockfish)
+  const za = await import("../js/zetanalyse.js");
+  const og = await za.openingsVerslag(["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "f3g5"], "w", {}, null, false);
+  ok(og.ply === 6 && og.regels.some((t) => t.includes("uit je cursus")) && og.leer, "opening: afwijking bij Pg5: " + og.regels.join(" | "));
+  const fi = [{ ply: 30, zet: 16, fase: "middenspel", label: "Blunder", tactiek: "Onbeschermd stuk", denktijd: 3, na_slag: true, na_schaak: false, stand_voor: 0 }];
+  const pt = za.patronen({ partijen: [1, 2, 3, 4].map(() => ({ fouten_info: fi })) }).map((x) => x[0]);
+  ok(pt.some((t) => t.includes("onbeschermd")) && pt.some((t) => t.includes("na een slag")) && pt.some((t) => t.includes("5 seconden")), "patronen: " + pt.join(" | "));
+  ok(za.cijferVan(0) === 100 && za.cijferVan(5) === 87 && za.offer("r1bqk1nr/pppp1ppp/2n5/2b1p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4", "c4f7"),
+    "cijfer en offer-herkenning zoals op de pc");
   // stijl A: startscherm, kleurthema's, flits en confetti
   await laad("#start");
   await totDat(() => document.getElementById("f").contentDocument.querySelector(".held"), 8000);

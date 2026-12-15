@@ -244,3 +244,23 @@ h3 { font-size: 15px; margin: 14px 0 4px; }
 .sectie { font-size: 13px; font-weight: 800; color: var(--grijs); text-transform: uppercase; letter-spacing: .06em; margin: 18px 4px 8px; }
 .zwak-tip { font-size: 13px; color: var(--grijs); margin: 12px 4px 0; }
 .confetti { position: fixed; inset: 0; pointer-events: none; z-index: 200; }
+
+/* ---------- analyse per zet ---------- */
+.zet-kop { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+.label-plaatje { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 9px; background: var(--paneel); }
+.label-plaatje.goed { background: var(--groen); color: #14200f; } .label-plaatje.let-op { background: var(--geel); color: #2a2216; }
+.label-plaatje.oranje { background: var(--oranje); color: #2a1c0e; } .label-plaatje.fout { background: var(--rood); color: #2a1210; }
+.label-plaatje.info { background: var(--blauw); color: #0e1a2a; } .label-plaatje.briljant { background: #3cc8c8; color: #082424; }
+.label-plaatje.sterk { background: #6ebef0; color: #0b1e2a; }
+.briljant { color: #3cc8c8; } .sterk { color: #6ebef0; }
+.cijfer { display: grid; grid-template-columns: auto auto 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
+.cijfer b { font-size: 18px; } .cijfer .balk { margin: 0; }
+.goed-balk { background: var(--groen) !important; } .let-op-balk { background: var(--geel) !important; }
+.oranje-balk { background: var(--oranje) !important; } .fout-balk { background: var(--rood) !important; }
+.alternatieven, .lijn { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 8px; }
+.alternatieven button, .lijn button { border: 0; border-radius: 8px; padding: 4px 9px; background: var(--kaart); cursor: pointer; font-size: 13px; }
+.alternatieven button.eigen { box-shadow: inset 0 0 0 2px var(--blauw); }
+.lijn button.aan { background: var(--knop-actief); color: var(--op-actief); }
+.zetten sub { font-size: 9px; margin-left: 1px; }
+.paneel .extra { margin-top: 8px; }
+.paneel .extra:empty { display: none; }

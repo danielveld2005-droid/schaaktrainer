@@ -1,6 +1,7 @@
 // Profiel: grafiek, thema's, partijen, instellingen en een back-up maken/terugzetten.
 import { heeftToken, synchroniseer, zetToken } from "./sync.js";
 import { PRESTATIES, controleer, prestatiesHtml } from "./prestaties.js";
+import { patronen } from "./zetanalyse.js";
 import { bewaar, el, esc, gegevens, melding, profiel, vervangProfiel, wisProfiel, zetKleur } from "./opslag.js";
 
 function grafiek(punten) {
@@ -21,6 +22,7 @@ export async function profielScherm(main, ctx, ga) {
   const ratings = p.geschiedenis.slice(-150).map((g) => g.rating);
   const gewonnen = p.partijen.filter((x) => x.uitslag === "gewonnen").length;
   const remise = p.partijen.filter((x) => x.uitslag === "remise").length;
+  const pat = patronen(p);
   const lijst = Object.entries(p.themas).filter(([t, i]) => i.pogingen && themas[t]).sort((a, b) => a[1].rating - b[1].rating);
   const keuzes = (g, opties) => `<div class="keuzes" data-g="${g}">${opties.map(([w, t]) =>
     `<button data-w="${w}" class="${String(p.instellingen[g]) === String(w) ? "aan" : ""}">${t}</button>`).join("")}</div>`;
@@ -30,6 +32,8 @@ export async function profielScherm(main, ctx, ga) {
       <button class="knop breed" data-k="week">Weekoverzicht</button>
       ${lijst.length ? `<button class="knop groen breed" data-k="focus">Focustraining zwakke thema's</button>` : ""}
     </div>
+    ${pat.length ? `<div class="kaart"><h2 class="oranje">Patronen in je fouten</h2>${pat.map(([t, th]) =>
+      `<p class="${th ? "klikbaar" : ""}" ${th ? `data-thema="${th}"` : ""}>• ${esc(t)}${th ? ' <span class="info">› oefenen</span>' : ""}</p>`).join("")}</div>` : ""}
     <div class="kaart"><h2>Thema's</h2>
       ${lijst.length ? lijst.map(([t, i]) => `<div class="lijst-item" data-thema="${t}" style="background:var(--paneel)">
         <span class="naam">${esc(themas[t][0])}<small>${i.goed}/${i.pogingen} goed · tik om te oefenen</small></span>
