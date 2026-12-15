@@ -50,6 +50,10 @@ export function dagInfo() {
 export function telDag(soort) {
   const dag = (profiel.dagen[vandaag()] ||= {});
   dag[soort] = (dag[soort] || 0) + 1;
+  if (profiel.dagen_eigen) {   // na de eerste sync: apart bijhouden wat op dít apparaat gedaan is
+    const eigen = (profiel.dagen_eigen[vandaag()] ||= {});
+    eigen[soort] = (eigen[soort] || 0) + 1;
+  }
 }
 
 export function dagGehaald(dag) {

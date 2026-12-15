@@ -1,11 +1,11 @@
 // Service worker: bewaart alle bestanden op de telefoon, zodat de app zonder internet werkt.
 // Verhoog VERSIE bij elke nieuwe uitgave; dan haalt de telefoon de nieuwe bestanden op.
-const VERSIE = "schaaktrainer-v2";
+const VERSIE = "schaaktrainer-v3";
 const BESTANDEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/analyse.js", "js/app.js", "js/bord.js", "js/cursus.js", "js/eindspel.js", "js/engine.js", "js/geluid.js",
   "js/lessen.js", "js/opslag.js", "js/partij.js", "js/profiel.js", "js/puzzels.js", "js/race.js", "js/start.js",
-  "js/uitleg.js",
+  "js/sync.js", "js/uitleg.js",
   "lib/chess.js", "lib/stockfish/stockfish-19-lite-single.js", "lib/stockfish/stockfish-19-lite-single.wasm",
   "data/puzzels.json", "data/cursus.json", "data/themas.json", "data/lessen.json", "data/eindspel.json",
   "iconen/icoon-192.png", "iconen/icoon-512.png", "iconen/icoon-maskable-512.png",
@@ -24,6 +24,6 @@ self.addEventListener("activate", (e) => {
 
 // Eerst uit de opslag op de telefoon (snel en offline), anders van internet
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
+  if (e.request.method !== "GET" || new URL(e.request.url).origin !== location.origin) return;   // GitHub-sync: altijd live
   e.respondWith(caches.match(e.request, { ignoreSearch: true }).then((r) => r || fetch(e.request)));
 });

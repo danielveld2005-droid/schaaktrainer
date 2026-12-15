@@ -9,6 +9,7 @@ Schaaktrainer als web-app: werkt in de browser van je telefoon en ook **zonder i
 - **Tactieklessen** (10 thema's) en **eindspeltraining** (5 basiseindspellen tegen Stockfish)
 - **Puzzelrace**: zoveel mogelijk puzzels in 3 minuten
 - **Analyse na een partij**: fouten met uitleg; je fouten worden eigen puzzels met herhaling
+- **Synchroniseren met de pc-versie** via een geheime gist op je eigen GitHub-account
 - **Dagtraining** met reeks, **profiel** met grafiek, back-up maken/terugzetten
 
 Alles staat op je eigen telefoon (localStorage); er wordt niets naar een server gestuurd.

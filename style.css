@@ -131,3 +131,5 @@ h3 { font-size: 15px; margin: 14px 0 4px; }
 .kaart .keuzes button { background: var(--paneel); }
 .kaart .keuzes button.aan { background: var(--knop-actief); }
 .oranje { color: var(--oranje); }
+.invoer { width: 100%; box-sizing: border-box; padding: 12px; margin: 6px 0 10px; border-radius: 10px;
+  border: 1px solid #555; background: #1e1d1b; color: inherit; font: inherit; }

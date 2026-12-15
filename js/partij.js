@@ -353,9 +353,11 @@ function partijScherm(main, ctx, spel) {
     profiel.partijen.push({ datum: Date.now(), kleur: spel.kleur, uitslag, tegen: spel.rating, naam: spel.naam,
       coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length });
     spel.nr = profiel.partijen.length - 1;
+    setTimeout(() => window.dispatchEvent(new Event("schaaktrainer-partij-klaar")), 3000);
     if (spel.auto) {
       const oud = profiel.computer_rating;
       profiel.computer_rating = Math.max(400, Math.min(2000, oud + { gewonnen: 60, remise: 0, verloren: -40 }[uitslag]));
+      profiel.computer_tijd = Date.now();
       if (profiel.computer_rating !== oud)
         bericht(`De automatische computer speelt voortaan op ±${profiel.computer_rating}.`, "klein");
     }

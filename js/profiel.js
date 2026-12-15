@@ -1,4 +1,5 @@
 // Profiel: grafiek, thema's, partijen, instellingen en een back-up maken/terugzetten.
+import { heeftToken, synchroniseer, zetToken } from "./sync.js";
 import { bewaar, el, esc, gegevens, melding, profiel, vervangProfiel, wisProfiel } from "./opslag.js";
 
 function grafiek(punten) {
@@ -42,6 +43,16 @@ export async function profielScherm(main, ctx, ga) {
       <h3>Coach</h3>${keuzes("strengheid", [["rustig", "Rustig"], ["normaal", "Normaal"], ["streng", "Streng"]])}
       <p class="klein">Rustig: alleen bij blunders. Normaal: bij fouten en blunders. Streng: ook bij kleine onnauwkeurigheden.</p>
     </div>
+    <div class="kaart"><h2>Synchroniseren met de pc</h2>
+      ${heeftToken() ? `<p>Je voortgang wordt bij het openen van de app en na elke partij gedeeld met je pc
+        (via een geheime gist op GitHub).${p.sync?.laatst ? ` Laatst: ${new Date(p.sync.laatst).toLocaleString("nl-NL", { dateStyle: "short", timeStyle: "short" })}.` : ""}</p>
+        <div class="knoppen"><button class="knop groen" data-k="sync">⇅ Nu synchroniseren</button>
+        <button class="knop" data-k="token-weg">Uitzetten</button></div>`
+      : `<p>Plak hier eenmalig je GitHub-sleutel (token met alleen het recht <b>gist</b>). Daarna deelt de app je voortgang automatisch met de pc.</p>
+        <input class="invoer" type="password" placeholder="ghp_… of github_pat_…" autocomplete="off">
+        <div class="knoppen"><button class="knop groen breed" data-k="token">Opslaan en synchroniseren</button></div>`}
+      <p class="klein sync-status"></p>
+    </div>
     <div class="kaart"><h2>Back-up</h2>
       <p>Je voortgang staat alleen op dit apparaat. Maak af en toe een back-up, bijvoorbeeld voor een nieuwe telefoon.</p>
       <div class="knoppen">
@@ -62,6 +73,23 @@ export async function profielScherm(main, ctx, ga) {
     bewaar();
     g.querySelectorAll("button").forEach((x) => x.classList.toggle("aan", x === b));
   })));
+  const syncStatus = s.querySelector(".sync-status");
+  const doeSync = async () => {
+    syncStatus.textContent = "Bezig met synchroniseren…";
+    try { syncStatus.textContent = "✔ Gelukt: " + (await synchroniseer()) + "."; setTimeout(() => ga("profiel"), 1200); }
+    catch (e) { syncStatus.textContent = "✖ " + e.message; }
+  };
+  const knopSync = s.querySelector('[data-k="sync"]');
+  if (knopSync) knopSync.onclick = doeSync;
+  const knopToken = s.querySelector('[data-k="token"]');
+  if (knopToken) knopToken.onclick = () => {
+    const t = s.querySelector(".invoer").value.trim();
+    if (!t) { syncStatus.textContent = "Plak eerst de sleutel in het vak."; return; }
+    zetToken(t);
+    doeSync();
+  };
+  const knopWeg = s.querySelector('[data-k="token-weg"]');
+  if (knopWeg) knopWeg.onclick = () => { zetToken(null); ga("profiel"); };
   s.querySelector('[data-k="export"]').onclick = () => {
     const blob = new Blob([JSON.stringify(profiel)], { type: "application/json" });
     const a = document.createElement("a");

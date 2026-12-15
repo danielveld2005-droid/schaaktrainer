@@ -8,6 +8,7 @@ import { spelenScherm } from "./partij.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
 import { startScherm } from "./start.js";
+import { heeftToken, synchroniseer } from "./sync.js";
 
 const main = document.getElementById("app");
 const titel = document.getElementById("titel");
@@ -60,6 +61,20 @@ async function toon() {
 
 window.addEventListener("hashchange", toon);
 toon();
+
+// Bij het openen (en als de app weer in beeld komt) stil synchroniseren met de pc
+let laatsteSync = 0;
+async function stilSync() {
+  if (!heeftToken() || !navigator.onLine || Date.now() - laatsteSync < 60000) return;
+  laatsteSync = Date.now();
+  try {
+    await synchroniseer();
+    if (["start", "profiel", ""].includes(location.hash.slice(1).split("/")[0])) toon();
+  } catch (e) { console.warn("Sync:", e.message); }
+}
+setTimeout(stilSync, 1500);
+document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && stilSync());
+window.addEventListener("schaaktrainer-partij-klaar", stilSync);
 
 // Offline: de service worker bewaart alle bestanden op de telefoon
 if ("serviceWorker" in navigator && location.protocol !== "file:") {

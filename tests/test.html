@@ -145,6 +145,49 @@ try {
   const ep = pr2.eigen_puzzels[0];
   f.contentWindow.testBord.opties.opZet(ep.beste.slice(0, 2), ep.beste.slice(2, 4), ep.beste[4]);
   ok(await totDat(() => f.contentDocument.querySelector(".berichten").textContent.includes("komt over 1 dag terug")), "eigen puzzel goed -> over 1 dag terug");
+
+  // 10. synchroniseren met een nagemaakte GitHub (gist bevat al voortgang van de "pc")
+  const echt = window.fetch.bind(window);
+  const gists = {};
+  const nu = Date.now(), dag = new Date().toISOString().slice(0, 10);
+  gists.g9 = JSON.stringify({ versie: 1, apparaten: { "pc-1": { naam: "pc", dagen: { [dag]: { puzzels: 4, partijen: 1 } }, laatst: nu - 5000 } },
+    puzzels: { rating: 900, gespeeld: 4, themas: {}, laatste: nu - 1e9 },
+    geschiedenis: [1, 2, 3, 4].map((i) => ({ id: "pc" + i, score: 1, rating: 900, tijd: nu - 1e9 + i })),
+    gedaan: ["pc1", "pc2", "pc3", "pc4"], cursus: {}, eigen_puzzels: [],
+    partijen: [{ sleutel: "pc-123", datum: nu - 1e9, kleur: "w", uitslag: "gewonnen", tegen: 800, naam: "Makkelijk", coach: true, terugnames: 0, zetten: ["e2e4"], aantal: 1 }],
+    computer: { rating: 820, tijd: nu - 1e9 }, snel: { race: 30 }, eindspel: {}, lessen: { fork: true } });
+  let verzonden = "";
+  window.fetch = async (url, opt = {}) => {
+    if (!String(url).startsWith("https://api.github.com")) return echt(url, opt);
+    const pad = String(url).slice(22), m = opt.method || "GET";
+    const antw = (o) => new Response(JSON.stringify(o), { status: 200 });
+    if (opt.headers.Authorization !== "Bearer test-sleutel") return new Response("{}", { status: 401 });
+    if (m === "GET" && pad.startsWith("/gists?")) return antw(Object.keys(gists).map((id) => ({ id, description: "Schaaktrainer sync (niet verwijderen)", files: { "schaaktrainer.json": {} } })));
+    if (m === "GET") return antw({ files: { "schaaktrainer.json": { content: gists[pad.split("/")[2]], truncated: false } } });
+    verzonden = opt.body;
+    gists[pad.split("/")[2]] = JSON.parse(opt.body).files["schaaktrainer.json"].content;
+    return antw({ id: pad.split("/")[2] });
+  };
+  const sy = await import("../js/sync.js");
+  const op = await import("../js/opslag.js");
+  const puzzelsVoor = op.profiel.gespeeld;
+  sy.zetToken("test-sleutel");
+  const syncTekst = await sy.synchroniseer();
+  const pf = op.profiel;
+  ok(pf.gespeeld === puzzelsVoor + 4 && pf.gedaan.includes("pc3"), `sync: puzzels van pc erbij (${syncTekst})`);
+  ok(pf.partijen.some((x) => x.sleutel === "pc-123") && pf.partijen.some((x) => x.analyse), "sync: pc-partij erbij, eigen analyse bewaard");
+  ok(pf.snel.race === 30 && pf.lessen.fork && pf.dagen[dag].puzzels >= 4, "sync: record, les en dagdoel samengevoegd");
+  ok(!verzonden.includes("test-sleutel") && !JSON.parse(gists.g9).partijen.some((x) => x.analyse), "sleutel en analyses niet in de gist");
+  const voor = JSON.stringify(pf);
+  await sy.synchroniseer();
+  const na = JSON.parse(JSON.stringify(pf)); na.sync.laatst = JSON.parse(voor).sync.laatst;
+  ok(JSON.stringify(na) === voor, "tweede sync verandert niets");
+  sy.zetToken("fout");
+  let fout = "";
+  try { await sy.synchroniseer(); } catch (e) { fout = e.message; }
+  ok(fout.includes("klopt niet"), "verkeerde sleutel: " + fout);
+  sy.zetToken(null);
+  window.fetch = echt;
 } catch (e) { ok(false, "fout: " + e.stack); }
 fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
 document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");
