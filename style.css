@@ -285,3 +285,8 @@ html[data-tekst="groot"] .lijst-item .naam small { font-size: 14px; }
 html[data-tekst="groot"] .modus p { font-size: 14px; }
 html[data-tekst="groot"] .knop, html[data-tekst="groot"] .keuzes button { font-size: 16px; }
 html[data-contrast="hoog"] { --grijs: color-mix(in srgb, var(--tekst) 70%, var(--achtergrond)); --donkergrijs: color-mix(in srgb, var(--tekst) 52%, var(--achtergrond)); }
+
+/* analyse: deze partij */
+.deze-partij .denkfouten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 10px; }
+.deze-partij .denkfouten .knop { font-size: 0.85rem; padding: 8px 6px; }
+.deze-partij .knop.breed { width: 100%; margin-top: 4px; }

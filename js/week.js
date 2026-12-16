@@ -2,7 +2,7 @@
 // Zelfde regels als weekoverzicht.py op de pc. Verschijnt vanzelf op zondag (of later voor de vorige week).
 import { bewaar, dagGehaald, el, esc, gegevens, profiel, vandaag } from "./opslag.js";
 import { zwaksteThemas } from "./puzzels.js";
-import { patronen } from "./zetanalyse.js";
+import { maandVergelijking, patronen } from "./zetanalyse.js";
 
 const DAGNAMEN = ["ma", "di", "wo", "do", "vr", "za", "zo"];
 
@@ -78,7 +78,26 @@ export async function weekScherm(main, ctx, ga, maandagTekst) {
   const s = el(`<div></div>`);
   main.append(s);
 
+  const MAANDEN = ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"];
+  const mnaam = (m) => MAANDEN[Number(m.slice(5)) - 1];
+  let maand = false;
+  function toonMaand() {
+    const [a, b, regels] = maandVergelijking(profiel);
+    const tegel = (kop, x, y, e = "") => `<div><div class="klein">${kop}</div><div class="groot-getal">${x ?? "–"}${x != null ? e : ""}</div>
+      <div class="klein">vorige maand: ${y ?? "–"}${y != null ? e : ""}</div></div>`;
+    s.innerHTML = `
+      <div class="kaart"><div class="rij"><h2>${mnaam(a.maand)}</h2><span class="klein">naast ${mnaam(b.maand)} · pc en telefoon samen</span></div>
+        <div class="week-tegels">${tegel("Puzzels", a.puzzels, b.puzzels)}${tegel("Partijen", a.partijen, b.partijen)}
+          ${tegel("Nauwkeurigheid", a.nauwkeurigheid, b.nauwkeurigheid, "%")}${tegel("Geschat niveau", a.geschat, b.geschat)}</div></div>
+      <div class="kaart"><h2>Wat veranderde er?</h2>${regels.length ? regels.map(([t, beter]) =>
+        `<p><b class="${beter ? "goed" : beter === false ? "oranje" : "klein"}">${beter ? "▲" : beter === false ? "▼" : "="}</b> ${esc(t)}</p>`).join("")
+        : "<p class='klein'>Nog te weinig gegevens om te vergelijken. Kom volgende maand terug!</p>"}</div>
+      <div class="knoppen"><button class="knop breed" data-k="week">◀ Terug naar de week</button></div>`;
+    s.querySelector('[data-k="week"]').onclick = () => { maand = false; toon(); };
+  }
+
   function toon() {
+    if (maand) return toonMaand();
     const w = bereken(maandag);
     if ((profiel.week_gezien || "") < w.week) { profiel.week_gezien = w.week; bewaar(); }
     const zondag = new Date(maandag.getFullYear(), maandag.getMonth(), maandag.getDate() + 6);
@@ -101,7 +120,9 @@ export async function weekScherm(main, ctx, ga, maandagTekst) {
         <button class="knop" data-k="vorige">◀ Vorige week</button>
         <button class="knop" data-k="volgende" ${volgendeKan ? "" : "disabled"}>Volgende ▶</button>
         ${w.zwakst.length ? `<button class="knop groen breed" data-k="focus">Focustraining</button>` : ""}
+        <button class="knop breed" data-k="maand">Vergelijk deze maand met de vorige</button>
       </div>`;
+    s.querySelector('[data-k="maand"]').onclick = () => { maand = true; toon(); };
     s.querySelector('[data-k="vorige"]').onclick = () => { maandag = new Date(maandag.getFullYear(), maandag.getMonth(), maandag.getDate() - 7); toon(); };
     s.querySelector('[data-k="volgende"]').onclick = () => { if (volgendeKan) { maandag = new Date(maandag.getFullYear(), maandag.getMonth(), maandag.getDate() + 7); toon(); } };
     const f = s.querySelector('[data-k="focus"]');

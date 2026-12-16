@@ -4,13 +4,13 @@ import { PRESTATIES, controleer, prestatiesHtml } from "./prestaties.js";
 import { patronen } from "./zetanalyse.js";
 import { bewaar, el, esc, gegevens, melding, profiel, vervangProfiel, wisProfiel, zetKleur } from "./opslag.js";
 
-function grafiek(punten) {
-  if (punten.length < 2) return `<div class="grafiek" style="display:flex;align-items:center;justify-content:center"><span class="klein">Speel een paar puzzels om je rating te volgen.</span></div>`;
+function grafiek(punten, leeg = "Speel een paar puzzels om je rating te volgen.", kleur = "var(--groen)") {
+  if (punten.length < 2) return `<div class="grafiek" style="display:flex;align-items:center;justify-content:center"><span class="klein">${leeg}</span></div>`;
   const min = Math.min(...punten) - 20, max = Math.max(...punten) + 20;
   const w = 300, h = 140;
   const pts = punten.map((p, i) => `${(i / (punten.length - 1)) * w},${h - ((p - min) / (max - min)) * h}`).join(" ");
   return `<svg class="grafiek" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-    <polyline points="${pts}" fill="none" stroke="var(--groen)" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
+    <polyline points="${pts}" fill="none" stroke="${kleur}" stroke-width="2.5" vector-effect="non-scaling-stroke"/></svg>
     <div class="rij klein" style="margin-top:4px"><span>${Math.round(min + 20)}</span><span style="text-align:right">${Math.round(max - 20)}</span></div>`;
 }
 
@@ -20,6 +20,7 @@ export async function profielScherm(main, ctx, ga) {
   const themas = await gegevens("themas");
   const p = profiel;
   const ratings = p.geschiedenis.slice(-150).map((g) => g.rating);
+  const niveaus = p.partijen.map((x) => x.geschat).filter(Boolean).slice(-40);
   const gewonnen = p.partijen.filter((x) => x.uitslag === "gewonnen").length;
   const remise = p.partijen.filter((x) => x.uitslag === "remise").length;
   const pat = patronen(p);
@@ -28,6 +29,9 @@ export async function profielScherm(main, ctx, ga) {
     `<button data-w="${w}" class="${String(p.instellingen[g]) === String(w) ? "aan" : ""}">${t}</button>`).join("")}</div>`;
   const s = el(`<div>
     <div class="kaart"><h2>Puzzelrating: ${p.rating}</h2>${grafiek(ratings)}</div>
+    ${niveaus.length ? `<div class="kaart"><h2>Geschat speelniveau: ±${niveaus[niveaus.length - 1]}</h2>
+      ${grafiek(niveaus, "Analyseer nog een partij om je niveau te volgen.", "#b07fd6")}
+      <p class="klein">Per geanalyseerde partij, geschat uit je gemiddelde verlies per zet.</p></div>` : ""}
     <div class="knoppen" style="margin-bottom:12px">
       <button class="knop breed" data-k="week">Weekoverzicht</button>
       ${lijst.length ? `<button class="knop groen breed" data-k="focus">Focustraining zwakke thema's</button>` : ""}

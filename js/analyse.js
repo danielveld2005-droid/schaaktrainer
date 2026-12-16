@@ -6,8 +6,9 @@ import { cp, engine, winkans } from "./engine.js";
 import { speel } from "./geluid.js";
 import { bewaar, el, esc, profiel } from "./opslag.js";
 import { beschrijfZet, zin } from "./waarom.js";
-import { FOUTEN, LABEL, analyseer, cijferVan, coachSamenvatting, foutenInfo, openingsVerslag, patronen, tijdVerslag,
-  zetNummer } from "./zetanalyse.js";
+import { DENKFOUTEN, FOUTEN, LABEL, analyseer, cijferVan, coachSamenvatting, foutenInfo, geschatteRating, grootsteFout,
+  kantelpunten, openingsVerslag, patronen, tijdVerslag, zetNummer } from "./zetanalyse.js";
+import { herspeelSpel, herspeelToevoegen, startOpdracht } from "./opdracht.js";
 
 export { LABEL, analyseer };
 const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
@@ -48,8 +49,12 @@ export async function analyseScherm(main, ctx, nr) {
     tijdVerslag(a, partij.kleur, partij.denktijd);
     partij.fouten_info = foutenInfo(a, partij.kleur);
     partij.cijfers = a.zetten.map((r) => (r.kleur === partij.kleur ? r.cijfer : null));
+    partij.geschat = geschatteRating(a, partij.kleur);
     if (eerste) {
       n = maakEigenPuzzels(a, partij.kleur);
+      const g = grootsteFout(a, partij.kleur);
+      if (g) herspeelToevoegen(g.fen, partij.kleur, g.cpVoor * (partij.kleur === "w" ? 1 : -1), g.san, g.besteSan,
+        new Date(partij.datum).toLocaleDateString("nl-NL"));
       if (!partij.start_fen) await openingsVerslag(partij.zetten, partij.kleur, profiel, a, true);
     }
     bewaar();
@@ -70,12 +75,37 @@ async function toon(main, partij, nieuwePuzzels) {
     <div class="rij"><div><div class="groot-getal">${a.nauwkeurigheid}%</div><div class="klein">nauwkeurigheid</div></div>
       <div style="flex:2" class="klein">${telling}</div></div>
     ${nieuwePuzzels ? `<p class="let-op">★ ${nieuwePuzzels} van je fouten ${nieuwePuzzels === 1 ? "is" : "zijn"} nu een eigen puzzel.</p>` : ""}
+    <div class="deze-partij"></div>
     ${coach.length ? `<h3 style="color:var(--hoofd)">De coach</h3>` + coach.map(([s, t, actie], i) =>
       `<p class="${actie ? "klikbaar" : ""}" data-coach="${i}"><span class="${icoon[s][1]}"><b>${icoon[s][0]}</b></span> ${esc(t)}</p>`).join("") : ""}
     ${opening.regels.length ? `<h3 style="color:#4f97d6">Opening</h3>` + opening.regels.map((t) => `<p>${esc(t)}</p>`).join("") : ""}
     ${tijd.regels.length ? `<h3 style="color:#3aa898">Tijd</h3>` + tijd.regels.map((t) => `<p>${esc(t)}</p>`).join("") : ""}
   </div>`);
   main.append(kop);
+
+  // ---------- deze partij: niveau, kantelpunten, opnieuw spelen, wat dacht je? ----------
+  const geschat = partij.geschat ?? geschatteRating(a, kleur), kantel = kantelpunten(a, kleur), grootste = grootsteFout(a, kleur);
+  function tekenDezePartij() {
+    const d = kop.querySelector(".deze-partij");
+    if (!geschat && !kantel.length && !grootste) return;
+    d.innerHTML = `<h3 style="color:#b07fd6">Deze partij</h3>
+      ${geschat ? `<p>Je speelde deze partij op ongeveer <b>±${geschat}</b> <span class="klein">(geschat uit je gemiddelde verlies per zet)</span>.</p>` : ""}
+      ${kantel.map(([p, t, voorJou]) => `<p class="klikbaar ${voorJou ? "info" : "oranje"}" data-ply="${p}">${voorJou ? "◇" : "◆"} ${esc(t)}</p>`).join("")}
+      ${grootste ? `<button class="knop groen breed" data-herspeel>▶ Speel je grootste fout (${zetNummer(grootste)} ${esc(grootste.san)}) opnieuw</button>
+        <p class="klein">Houd de stelling 8 zetten vast tegen een sterke computer. Lukt het, dan komt hij later terug om te herhalen.</p>` : ""}
+      ${grootste ? (partij.denkfout ? `<p class="klein">Wat dacht je bij ${esc(grootste.san)}: "${DENKFOUTEN[partij.denkfout][0]}". Dat telt mee in je patronen.</p>`
+        : `<p>Wat dacht je bij <b>${zetNummer(grootste)} ${esc(grootste.san)}</b>?</p><div class="denkfouten">${Object.entries(DENKFOUTEN)
+          .map(([k, [t]]) => `<button class="knop" data-denk="${k}">${t}</button>`).join("")}</div>`) : ""}`;
+    d.querySelectorAll("[data-ply]").forEach((x) => (x.onclick = () => { ga(Number(x.dataset.ply) + 1); scherm.scrollIntoView({ behavior: "smooth" }); }));
+    d.querySelectorAll("[data-denk]").forEach((x) => (x.onclick = () => { partij.denkfout = x.dataset.denk; bewaar(); tekenDezePartij(); }));
+    const hk = d.querySelector("[data-herspeel]");
+    if (hk) hk.onclick = () => {
+      const h = herspeelToevoegen(grootste.fen, kleur, grootste.cpVoor * (kleur === "w" ? 1 : -1), grootste.san, grootste.besteSan)
+        || profiel.herspelen.find((x) => x.fen === grootste.fen);
+      bewaar();
+      startOpdracht(herspeelSpel(h));
+    };
+  }
 
   const scherm = el(`<div class="bordscherm"></div>`);
   main.append(scherm);
@@ -221,6 +251,7 @@ async function toon(main, partij, nieuwePuzzels) {
 
   paneel.querySelector('[data-k="-1"]').onclick = () => (modus === "lijn" ? (variant.i = Math.max(0, variant.i - 1), toonLijn()) : modus === "partij" && ga(ply - 1));
   paneel.querySelector('[data-k="1"]').onclick = () => (modus === "lijn" ? (variant.i = Math.min(variant.lijn.length, variant.i + 1), toonLijn()) : modus === "partij" && ga(ply + 1));
+  tekenDezePartij();
   kop.querySelectorAll("[data-coach]").forEach((p) => {
     const actie = coach[Number(p.dataset.coach)][2];
     if (!actie) return;

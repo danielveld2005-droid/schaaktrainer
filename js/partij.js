@@ -3,9 +3,10 @@ import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { cp, engine, winkans } from "./engine.js";
 import { speel, speelZet } from "./geluid.js";
-import { bewaar, el, esc, profiel, telDag, telWeek, wacht } from "./opslag.js";
+import { bewaar, confetti, el, esc, profiel, telDag, telWeek, wacht } from "./opslag.js";
 import { forcerendeZetten, herkenTactiek, hetStuk, inGevaar, legGevolgUit } from "./uitleg.js";
 import { waaromBeste, waaromGespeeld } from "./waarom.js";
+import { herspeelSpel, herspeelUitslag, herspelenKlaar } from "./opdracht.js";
 
 const DIEPTE = 12;         // hoe diep de coach rekent
 const STRENGHEID = {
@@ -48,6 +49,14 @@ function nulzetFen(fen) {
 const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 
 // ---------- instellingen-scherm ----------
+/** Een opdracht (kritieke stelling, uitdaging): klaargezet in profiel.opdracht_nu. */
+export function opdrachtScherm(main, ctx, soort = "opdracht") {
+  if (soort === "herspeel" && herspelenKlaar().length) profiel.opdracht_nu = herspeelSpel(herspelenKlaar()[0]);
+  const spel = profiel.opdracht_nu;
+  if (!spel) return spelenScherm(main, ctx, true);
+  return partijScherm(main, ctx, JSON.parse(JSON.stringify(spel)));
+}
+
 export function spelenScherm(main, ctx, opnieuw) {
   if (profiel.lopend && !opnieuw) return partijScherm(main, ctx, profiel.lopend);
   ctx.titel("Spelen");
@@ -100,7 +109,8 @@ export function spelenScherm(main, ctx, opnieuw) {
 
 // ---------- de partij ----------
 function partijScherm(main, ctx, spel) {
-  const ch = new Chess();
+  const ch = new Chess(spel.start_fen || undefined);
+  let eigenZetten = 0;
   for (const u of spel.zetten) ch.move(zetVan(u));
   const streng = STRENGHEID[profiel.instellingen.strengheid] || STRENGHEID.normaal;
   const niveau = niveauVoor(spel.rating);
@@ -155,14 +165,15 @@ function partijScherm(main, ctx, spel) {
       voeg("Waarom?", waarom, "breed");
     } else if (status === "einde") {
       if (spel.nr !== undefined && ch.history().length >= 4) voeg("Bekijk analyse", () => { location.hash = `analyse/${spel.nr}`; }, "groen");
-      voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, spel.nr !== undefined && ch.history().length >= 4 ? "" : "groen breed");
+      if (spel.opdracht) voeg("Nog een keer", () => { main.innerHTML = ""; opdrachtScherm(main, ctx); }, "groen breed");
+      else voeg("Nieuwe partij", () => { main.innerHTML = ""; spelenScherm(main, ctx, true); }, spel.nr !== undefined && ch.history().length >= 4 ? "" : "groen breed");
     } else {
       if (spel.coach) {
         voeg("Tip", tip, "", status === "speler");
         voeg("Waarom?", waarom, "", status === "speler" && (tipNiveau > 0 || !!laatsteEigen));
         voeg("Wat dreigt er?", dreiging, "", status === "speler");
       }
-      voeg("↶ Terugnemen", terugnemen, "", status === "speler" && ch.history().length >= 2);
+      if (!spel.opdracht) voeg("↶ Terugnemen", terugnemen, "", status === "speler" && ch.history().length >= 2);
       voeg("Opgeven", opgeven, "", status !== "einde");
     }
   }
@@ -172,9 +183,10 @@ function partijScherm(main, ctx, spel) {
     if (status === "einde") { st.textContent = spel.uitslagTekst || "Afgelopen"; st.className = "status"; }
     else if (status === "speler" || status === "waarschuwing") { st.textContent = "Jij bent aan zet"; st.className = "status goed"; }
     else if (status === "denkcheck") { st.textContent = "Denkcheck: wat kan er weg?"; st.className = "status info"; }
+    else if (status === "controle") { st.textContent = "Even kijken hoe je staat…"; st.className = "status info"; }
     else { st.textContent = "De computer denkt na…"; st.className = "status klein"; }
     const h = ch.history();
-    let z = "";
+    let z = spel.opdracht && status !== "einde" ? `Zet ${Math.min(eigenZetten, spel.opdracht.zetten || 8)} van ${spel.opdracht.zetten || 8} · ` : "";
     for (let i = 0; i < h.length; i++) z += (i % 2 === 0 ? `${i / 2 + 1}. ` : "") + h[i] + " ";
     $(".zetten").textContent = z;
     knoppen();
@@ -182,6 +194,7 @@ function partijScherm(main, ctx, spel) {
 
   function bewaarStand() {
     spel.zetten = ch.history({ verbose: true }).map((m) => m.from + m.to + (m.promotion || ""));
+    if (spel.opdracht) return;   // een opdracht wordt niet als lopende partij bewaard
     profiel.lopend = spel;
     bewaar();
   }
@@ -198,6 +211,7 @@ function partijScherm(main, ctx, spel) {
   let beurtStart = 0;
   async function beurtSpeler() {
     if (einde()) return;
+    if (spel.opdracht && await opdrachtCheck()) return;
     status = "speler";
     beurtStart = Date.now();
     tipNiveau = 0;
@@ -284,6 +298,7 @@ function partijScherm(main, ctx, spel) {
 
   async function spelerZet(uci, anim) {
     if (status !== "speler") return;
+    eigenZetten++;
     const fenVoor = ch.fen();
     bord.pijlen = []; bord.hintVeld = null;
     if (beurtStart) (spel.denktijd ||= [])[ch.history().length] = Math.round((Date.now() - beurtStart) / 100) / 10;
@@ -524,7 +539,44 @@ function partijScherm(main, ctx, spel) {
     return true;
   }
 
+  // ---------- opdracht ----------
+  async function opdrachtCheck() {
+    const o = spel.opdracht;
+    if (o.doel !== "vasthouden" || eigenZetten < (o.zetten || 8)) return false;
+    status = "controle";
+    bijwerken();
+    const gen = generatie;
+    const [info] = await engine.analyse(ch.fen(), { diepte: 12 });
+    if (gen !== generatie) return true;
+    const stand = cp(info.score), nodig = Math.min(o.cp_voor || 0, 300) - 80;
+    if (stand >= nodig) opdrachtKlaar(true, `Gelukt! Na ${eigenZetten} zetten sta je nog steeds goed (${(stand / 100).toFixed(1)}). Deze keer liet je de stelling niet glippen.`);
+    else opdrachtKlaar(false, `Nog niet: na ${eigenZetten} zetten is de stand ${(stand / 100).toFixed(1)}. Probeer het later nog eens.`);
+    return true;
+  }
+  function opdrachtKlaar(gelukt, tekst) {
+    status = "einde";
+    spel.uitslagTekst = gelukt ? "Gelukt!" : "Niet gelukt";
+    bericht((gelukt ? "✔ " : "✘ ") + tekst, gelukt ? "goed" : "fout");
+    const o = spel.opdracht;
+    if (o.soort === "herspeel") {
+      const d = herspeelUitslag(o.id, gelukt);
+      telDag("herspeeld");
+      bericht(`Deze stelling komt over ${d} dag${d === 1 ? "" : "en"} terug.`, "klein");
+    } else if (o.klaar) o.klaar(gelukt);
+    else window.dispatchEvent(new CustomEvent("schaaktrainer-opdracht", { detail: { opdracht: o, gelukt } }));
+    if (gelukt) confetti();
+    bewaar();
+    speel(gelukt ? "einde" : "fout");
+    bijwerken();
+  }
+
   function sluitAf(uitslag, tekst) {
+    if (spel.opdracht) {
+      bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
+      const doel = spel.opdracht.doel;
+      return opdrachtKlaar(uitslag === "gewonnen" || (uitslag === "remise" && doel !== "winnen") || (doel === "niet_verliezen" && uitslag !== "verloren"),
+        uitslag === "gewonnen" ? "Opdracht gehaald!" : "Opdracht klaar.");
+    }
     status = "einde";
     spel.uitslagTekst = { gewonnen: "Gewonnen!", verloren: "Verloren", remise: "Remise" }[uitslag];
     bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
@@ -552,7 +604,8 @@ function partijScherm(main, ctx, spel) {
   const h = ch.history({ verbose: true });
   bord.laatste = h[h.length - 1] || null;
   bord.teken(ch);
-  if (spel.zetten.length) bericht("Verder met je partij.", "klein");
+  if (spel.opdracht) { bericht(spel.opdracht.titel, ""); bericht(spel.opdracht.uitleg, "info"); }
+  else if (spel.zetten.length) bericht("Verder met je partij.", "klein");
   else if (spel.coach) bericht("Hoi! Ik ben je coach. Ik waarschuw je bij fouten en dreigingen. Veel plezier!", "info");
   status = "laden";
   bijwerken();

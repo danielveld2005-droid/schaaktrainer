@@ -39,6 +39,12 @@ async function zoekGist() {
   }
 }
 
+// lijsten die per item worden samengevoegd: [sleutel, score] — de versie met de meeste activiteit wint (zoals sync.py)
+const LIJSTEN = {
+  herspelen: ["fen", (e) => [e.pogingen || 0, e.volgende || 0]],
+};
+const groter = (x, y) => x[0] - y[0] || x[1] - y[1];
+
 // ---------- telefoonprofiel <-> gedeeld formaat ----------
 function naarGedeeld(p) {
   p.dagen_eigen ||= JSON.parse(JSON.stringify(p.dagen || {}));
@@ -57,6 +63,7 @@ function naarGedeeld(p) {
     snel: p.snel || {}, eindspel: p.eindspel || {}, lessen: p.lessen || {},
     ...(p.weekplan ? { weekplan: p.weekplan } : {}),
     ...(p.denkcheck ? { denkcheck: p.denkcheck } : {}),
+    ...Object.fromEntries(Object.keys(LIJSTEN).filter((k) => p[k]?.length).map((k) => [k, p[k]])),
   };
 }
 
@@ -69,6 +76,7 @@ function vanGedeeld(p, g) {
   p.dagen = dagenSamen(g.apparaten);
   if (g.weekplan) p.weekplan = g.weekplan;
   if (g.denkcheck) p.denkcheck = g.denkcheck;
+  for (const k of Object.keys(LIJSTEN)) if (g[k]?.length) p[k] = g[k];
   p.week_anderen = weekAnderen(g.apparaten, p.apparaat_id);
 }
 
@@ -144,6 +152,13 @@ export function voegSamen(a, b) {
   // weekplan: nieuwste week wint; binnen dezelfde week het plan dat het eerst gemaakt is (zoals sync.py)
   const plannen = [a.weekplan, b.weekplan].filter(Boolean);
   if (plannen.length) m.weekplan = plannen.sort((x, y) => weekGetal(y.week) - weekGetal(x.week) || (x.gemaakt || 0) - (y.gemaakt || 0))[0];
+  for (const [k, [sleutel, score]] of Object.entries(LIJSTEN)) {
+    if (!a[k]?.length && !b[k]?.length) continue;
+    const per = {};
+    for (const e of [...(b[k] || []), ...(a[k] || [])])
+      if (!per[e[sleutel]] || groter(score(e), score(per[e[sleutel]])) >= 0) per[e[sleutel]] = e;
+    m[k] = Object.values(per);
+  }
   const dc = [a.denkcheck, b.denkcheck].filter(Boolean);
   if (dc.length) m.denkcheck = dc.sort((x, y) => (y.gedaan || 0) - (x.gedaan || 0))[0];
   return m;

@@ -267,9 +267,93 @@ export function patronen(profiel, n = 20) {
   }
   const metTijd = fouten.filter((f) => f.denktijd != null), snel = metTijd.filter((f) => f.denktijd <= 5);
   if (snel.length >= 2 && snel.length / Math.max(1, metTijd.length) >= 0.4) uit.push([`${snel.length} grote fouten speelde je binnen 5 seconden. Even rustig kijken scheelt veel.`, null]);
+  // wat je zelf zei bij "Wat dacht je?"
+  const telDenk = {};
+  for (const p of partijen) if (DENKFOUTEN[p.denkfout]) telDenk[p.denkfout] = (telDenk[p.denkfout] || 0) + 1;
+  const [denk, nDenk] = Object.entries(telDenk).sort((x, y) => y[1] - x[1])[0] || [];
+  if (nDenk >= 2) uit.unshift([DENKFOUTEN[denk][1].replace("{n}", nDenk), null]);
   const gewonnen = fouten.filter((f) => (f.stand_voor || 0) >= 200).length;
   if (gewonnen >= 2) uit.push([`${gewonnen}x maakte je een grote fout terwijl je al gewonnen stond. Als je voor staat: eerst veilig, dan pas aanvallen.`, null]);
   return uit.slice(0, 4);
+}
+
+// ---------- kantelpunten, geschatte rating, maandvergelijking, wat dacht je? (zoals partijverslag.py) ----------
+const getal = (p) => (Math.abs(p) >= 50 ? (p > 0 ? "mat" : "mat tegen") : (p >= 0 ? "+" : "") + p.toFixed(1));
+
+/** De zetten waarop de partij het meest omsloeg: [[ply, tekst, goedVoorJou]]. */
+export function kantelpunten(analyse, kleur, n = 3) {
+  const t = kleur === "w" ? 1 : -1;
+  return analyse.zetten.filter((r) => r.verlies >= 12)
+    .sort((a, b) => b.verlies - a.verlies).slice(0, n).sort((a, b) => a.ply - b.ply)
+    .map((r) => {
+      const mijn = r.kleur === kleur;
+      return [r.ply, `${zetNummer(r)} ${r.san}: ${mijn ? "Jij gaf hier veel weg" : "De tegenstander gaf hier veel weg"} `
+        + `(stand ${getal((r.cpVoor * t) / 100)} → ${getal((r.cpNa * t) / 100)}${r.besteSan ? `, beter was ${r.besteSan}` : ""}).`, !mijn];
+    });
+}
+
+export function gemiddeldVerlies(analyse, kleur) {
+  const t = kleur === "w" ? 1 : -1, klem = (x) => Math.max(-1000, Math.min(1000, x));
+  const v = analyse.zetten.filter((r) => r.kleur === kleur).map((r) => Math.max(0, klem(r.cpVoor * t) - klem(r.cpNa * t)));
+  return v.length >= 8 ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+/** Ruwe schatting van je speelsterkte in deze partij (afgerond op 25), of null bij een korte partij. */
+export function geschatteRating(analyse, kleur) {
+  const acpl = gemiddeldVerlies(analyse, kleur);
+  if (acpl === null) return null;
+  return Math.round(Math.max(400, Math.min(2600, 3000 * Math.exp(-0.0125 * acpl))) / 25) * 25;
+}
+
+/** Je grootste eigen fout in een stelling die nog niet verloren was (om opnieuw te spelen). */
+export function grootsteFout(analyse, kleur) {
+  const t = kleur === "w" ? 1 : -1;
+  const k = analyse.zetten.filter((r) => r.kleur === kleur && GROOT.includes(r.label) && r.cpVoor * t >= -150 && r.besteSan);
+  return k.length ? k.reduce((a, b) => (b.verlies > a.verlies ? b : a)) : null;
+}
+
+export const DENKFOUTEN = {
+  niet_gezien: ["Ik zag de dreiging niet", "Je zei {n}x dat je de dreiging niet zag. Doe vaker 'Dreigingen zien' en kijk vóór elke zet: wat wil de tegenstander?"],
+  verkeerd_gerekend: ["Ik dacht dat het kon", "{n}x dacht je dat een zet kon, maar je rekende verkeerd. De rekentraining helpt: speel de lijn eerst in je hoofd helemaal uit."],
+  haast: ["Ik had haast", "{n}x speelde je te snel. Neem bij elke slag of schaak even 10 tellen."],
+  geen_plan: ["Ik wist niet wat ik moest doen", "{n}x wist je niet wat je moest doen. De strategielessen geven je vaste plannetjes voor zulke stellingen."],
+};
+
+const maandVan = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+const gem = (l) => (l.length ? l.reduce((a, b) => a + b, 0) / l.length : null);
+
+export function maandCijfers(profiel, maand) {
+  const g = (profiel.geschiedenis || []).filter((x) => maandVan(x.tijd) === maand);
+  const ps = (profiel.partijen || []).filter((x) => maandVan(x.datum) === maand);
+  const nk = ps.map((x) => x.nauwkeurigheid).filter((x) => x != null), gs = ps.map((x) => x.geschat).filter(Boolean);
+  const mf = ps.filter((x) => x.fouten_info);
+  const grote = mf.flatMap((x) => x.fouten_info).filter((f) => GROOT.includes(f.label));
+  return { maand, puzzels: g.length, goed: g.length ? Math.round((100 * g.filter((x) => x.score === 1).length) / g.length) : null,
+    partijen: ps.length, nauwkeurigheid: nk.length ? Math.round(gem(nk)) : null,
+    fouten_per_partij: mf.length ? Math.round((10 * grote.length) / mf.length) / 10 : null,
+    geschat: gs.length ? Math.round(gem(gs) / 25) * 25 : null,
+    haast: grote.filter((f) => f.denktijd != null && f.denktijd <= 5).length };
+}
+
+/** [deze maand, vorige maand, [[tekst, beter]]] */
+export function maandVergelijking(profiel, d = new Date()) {
+  const nu = maandVan(d.getTime()), v = new Date(d.getFullYear(), d.getMonth() - 1, 15);
+  const a = maandCijfers(profiel, nu), b = maandCijfers(profiel, maandVan(v.getTime()));
+  const regels = [];
+  const vgl = (k, tekst, hoger = true, e = "") => {
+    const x = a[k], y = b[k];
+    if (x == null || y == null) return;
+    if (x === y) regels.push([`${tekst}: gelijk gebleven (${x}${e}).`, null]);
+    else regels.push([`${tekst}: ${y.toFixed ? (Number.isInteger(y) ? y : y.toFixed(1)) : y}${e} → ${Number.isInteger(x) ? x : x.toFixed(1)}${e}.`, (x > y) === hoger]);
+  };
+  vgl("geschat", "Geschat speelniveau in je partijen");
+  vgl("nauwkeurigheid", "Nauwkeurigheid", true, "%");
+  vgl("fouten_per_partij", "Grote fouten per partij", false);
+  vgl("goed", "Puzzels in één keer goed", true, "%");
+  vgl("puzzels", "Aantal puzzels");
+  vgl("partijen", "Aantal partijen");
+  vgl("haast", "Grote fouten binnen 5 seconden", false);
+  return [a, b, regels];
 }
 
 // ---------- de coach: 3 punten ----------

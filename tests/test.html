@@ -149,6 +149,14 @@ try {
   ok([...adoc.querySelectorAll(".extra button")].some((b) => b.textContent.includes("Probeer zelf")) && adoc.body.textContent.includes("De coach"),
     "analysescherm: coach, Beste lijn en Probeer zelf");
   ok(pr2.eigen_puzzels.length >= 1 && pr2.partijen[0].analyse, `eigen puzzels: ${pr2.eigen_puzzels.length}`);
+  ok(pr2.partijen[0].geschat === null && pr2.herspelen?.length === 1 && pr2.herspelen[0].san === "Ba6",
+    `korte partij: geen schatting; kritieke stelling bewaard: ${pr2.herspelen?.[0]?.san}`);
+  const dpart = adoc.querySelector(".deze-partij");
+  ok(dpart && dpart.querySelector("[data-herspeel]") && dpart.querySelectorAll("[data-denk]").length === 4 && dpart.querySelector("[data-ply]"),
+    "analyse: deze partij met kantelpunten, opnieuw spelen en wat dacht je?");
+  dpart.querySelector('[data-denk="haast"]').click();
+  ok(JSON.parse(localStorage.getItem("schaaktrainer-profiel")).partijen[0].denkfout === "haast" && !adoc.querySelector("[data-denk]"),
+    "wat dacht je: keuze bewaard");
   await laad("#puzzels");
   ok(await totDat(() => f.contentDocument.querySelector(".berichten")?.textContent.includes("eigen partij")), "eigen puzzel komt eerst");
   const ep = pr2.eigen_puzzels[0];
@@ -290,6 +298,23 @@ try {
   const msam2 = syn.voegSamen({ ...leegGedeeld(), weekplan: { week: "2026-W52", gemaakt: 9, taken: [] } },
     { ...leegGedeeld(), weekplan: { week: "2026-W51", gemaakt: 1, taken: [] } });
   ok(msam.weekplan.gemaakt === 3 && msam2.weekplan.week === "2026-W52", "sync: nieuwste week wint, anders het eerst gemaakte wplan");
+  const hsam = syn.voegSamen({ ...leegGedeeld(), herspelen: [{ fen: "x", pogingen: 1, volgende: 5 }, { fen: "y", pogingen: 0 }] },
+    { ...leegGedeeld(), herspelen: [{ fen: "x", pogingen: 3, volgende: 1 }] });
+  ok(hsam.herspelen.length === 2 && hsam.herspelen.find((h) => h.fen === "x").pogingen === 3, "sync: kritieke stellingen per stelling samengevoegd");
+  // kantelpunten, geschat niveau en maandvergelijking (zelfde gevallen als de pc-test)
+  const zanl = await import("../js/zetanalyse.js");
+  const nepz = Array.from({ length: 12 }, (_, i) => ({ ply: i, san: "Nf3", kleur: i % 2 ? "b" : "w", verlies: 0, cpVoor: 20, cpNa: 20, label: "Goed" }));
+  Object.assign(nepz[6], { verlies: 40, cpNa: -600, besteSan: "Nc3", label: "Blunder" });
+  Object.assign(nepz[9], { verlies: 14, cpVoor: -600, cpNa: -300, besteSan: "Bg4" });
+  const kp = zanl.kantelpunten({ zetten: nepz }, "w");
+  ok(kp.map((x) => x[0]).join() === "6,9" && kp[0][1].includes("+0.2 → -6.0") && kp[1][2], "kantelpunten: " + kp.map((x) => x[1]).join(" | "));
+  const metV = (v, n = 20) => ({ zetten: Array.from({ length: n }, (_, i) => ({ kleur: i % 2 ? "b" : "w", cpVoor: 0, cpNa: i % 2 ? 0 : -v })) });
+  const gr1 = zanl.geschatteRating(metV(20), "w"), gr2 = zanl.geschatteRating(metV(90), "w");
+  ok(gr1 > 2000 && gr2 > 800 && gr2 < 1200 && zanl.geschatteRating(metV(20, 6), "w") === null, `geschat niveau: ${gr1} en ${gr2}`);
+  const mprof = { geschiedenis: [{ tijd: new Date(2026, 10, 10).getTime(), score: 0 }, { tijd: new Date(2026, 11, 10).getTime(), score: 1 }],
+    partijen: [{ datum: new Date(2026, 10, 3).getTime(), geschat: 900, nauwkeurigheid: 60 }, { datum: new Date(2026, 11, 3).getTime(), geschat: 1100, nauwkeurigheid: 75 }] };
+  const [mmA, mmB, mregels] = zanl.maandVergelijking(mprof, new Date(2026, 11, 15));
+  ok(mmA.geschat === 1100 && mmB.geschat === 900 && mregels.some(([t, b]) => t.includes("900 → 1100") && b), "maandvergelijking: " + mregels.map((x) => x[0]).join(" | "));
   for (const k of Object.keys(ops.profiel)) delete ops.profiel[k];
   Object.assign(ops.profiel, JSON.parse(bewaardPr));
   await laad("#snel/dreiging");
@@ -349,6 +374,25 @@ try {
   const tb = document.getElementById("f").contentWindow.testBord;
   tb.flits("e4", false);
   ok(document.getElementById("f").contentDocument.querySelector(".bord .flits.fout"), "veld flitst rood bij een foute zet");
+  // kritieke stelling opnieuw spelen: 1 zet vasthouden in een gewonnen stelling -> gelukt, over 3 dagen terug
+  const hprof = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
+  const hfen = "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1";
+  hprof.herspelen = [{ id: "htest", fen: hfen, kleur: "wit", cp_voor: 900, san: "Kd1", beste_san: "Qa7", volgende: 0, interval: 0, gelukt: 0, pogingen: 0 }];
+  hprof.opdracht_nu = { fen: hfen, start_fen: hfen, zetten: [], kleur: "w", rating: 1300, auto: false, naam: "Sterk", coach: false, terugnames: 0,
+    opdracht: { soort: "herspeel", id: "htest", doel: "vasthouden", zetten: 1, cp_voor: 900, titel: "Kritieke stelling opnieuw spelen", uitleg: "Test" } };
+  localStorage.setItem("schaaktrainer-profiel", JSON.stringify(hprof));
+  await laad("#spelen/opdracht");
+  const hdoc = f.contentDocument;
+  ok(await totDat(() => hdoc.querySelector(".status")?.textContent.includes("Jij bent aan zet")) && hdoc.body.textContent.includes("Kritieke stelling"),
+    "opdracht: stelling klaargezet");
+  f.contentWindow.testBord.opties.opZet("a1", "a7");
+  ok(await totDat(() => hdoc.body.textContent.includes("Gelukt!"), 60000), "opdracht: 1 zet vastgehouden -> gelukt");
+  const hna = JSON.parse(localStorage.getItem("schaaktrainer-profiel")).herspelen[0];
+  ok(hna.interval === 3 && hna.gelukt === 1 && hdoc.body.textContent.includes("over 3 dagen"), "opdracht: komt over 3 dagen terug");
+  await laad("#week");
+  await totDat(() => f.contentDocument.querySelector('[data-k="maand"]'), 8000);
+  f.contentDocument.querySelector('[data-k="maand"]').click();
+  ok(f.contentDocument.body.textContent.includes("Wat veranderde er?"), "weekoverzicht: maandvergelijking");
 } catch (e) { ok(false, "fout: " + e.stack); }
 fetch("/resultaat", { method: "POST", body: `KLAAR ${regels.length - fouten}/${regels.length}` }).catch(() => {});
 document.getElementById("uit").textContent = `KLAAR ${regels.length - fouten}/${regels.length}\n` + regels.join("\n");

@@ -5,6 +5,7 @@ import { eigenKlaar, zwaksteThema } from "./puzzels.js";
 import { controleer } from "./prestaties.js";
 import { weekRoute, weekplan } from "./weekplan.js";
 import { heeftToken } from "./sync.js";
+import { herspelenKlaar } from "./opdracht.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
@@ -12,6 +13,7 @@ export async function volgendeStap() {
   const lijnen = (await teHerhalen()).length;
   const eigen = eigenKlaar().length;
   if (eigen) return [`${eigen} eigen ${eigen === 1 ? "fout" : "fouten"} herhalen`, "puzzels"];
+  if (herspelenKlaar().length && !(dag.herspeeld > 0)) return ["Kritieke stelling opnieuw spelen", "spelen/herspeel"];
   if (nogPuzzels > 0) return [`Nog ${nogPuzzels} puzzel${nogPuzzels === 1 ? "" : "s"}`, "puzzels"];
   if (lijnen) return [`${lijnen} openings${lijnen === 1 ? "lijn" : "lijnen"} herhalen`, "openingen/herhalen"];
   if ((dag.partijen || 0) < DAGDOEL.partijen) return ["Een partij met de coach", "spelen"];
