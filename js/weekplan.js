@@ -11,6 +11,8 @@ async function maakWeekplan() {
   let thema = pat.map(([, th]) => th).find((th) => th && themas[th]);
   if (!thema) thema = zwaksteThemas(1)[0] || null;
   if (thema) taken.push({ sleutel: `thema:${thema}`, tekst: `Puzzels: ${themas[thema][0]}`, kort: themas[thema][0], doel: 15 });
+  if (!thema || pat.some(([t]) => t.includes("rekentraining") || t.includes("strategielessen")))
+    taken.push({ sleutel: "denken", tekst: "Denktraining (rondes)", kort: "Denktraining", doel: 2 });
   taken.push({ sleutel: "partij", tekst: "Partij met de coach (met denkcheck)", kort: "Coachpartij", doel: 2 });
   const lessen = await gegevens("eindspel");
   const eindspelFout = pat.some(([t]) => t.includes("eindspel"));
@@ -40,6 +42,7 @@ export function weekRoute(sleutel) {
   if (sleutel === "dreiging") return "snel/dreiging";
   if (sleutel.startsWith("thema:")) return `puzzels/${sleutel.slice(6)}`;
   if (sleutel === "eindspel") return "eindspel";
+  if (sleutel === "denken") return "denken";
   if (sleutel === "herhalen") return "openingen/herhalen";
   return "spelen";
 }

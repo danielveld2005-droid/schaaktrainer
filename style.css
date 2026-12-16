@@ -43,7 +43,7 @@
 /* accentkleur per modus */
 .m-puzzels { --accent: #e8964a; } .m-coach { --accent: #5fae4c; } .m-analyse { --accent: #d9675a; }
 .m-openingen { --accent: #4f97d6; } .m-tactiek { --accent: #c9a227; } .m-eindspel { --accent: #9a72cf; }
-.m-snel { --accent: #3aa898; } .m-coord { --accent: #3aa898; } .m-zicht { --accent: #3aa898; }
+.m-denken { --accent: #c470aa; } .m-snel { --accent: #3aa898; } .m-coord { --accent: #3aa898; } .m-zicht { --accent: #3aa898; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; height: 100%; background: var(--achtergrond); color: var(--tekst); }
 body { display: flex; flex-direction: column; overscroll-behavior: none; }
@@ -290,3 +290,10 @@ html[data-contrast="hoog"] { --grijs: color-mix(in srgb, var(--tekst) 70%, var(-
 .deze-partij .denkfouten { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 6px 0 10px; }
 .deze-partij .denkfouten .knop { font-size: 0.85rem; padding: 8px 6px; }
 .deze-partij .knop.breed { width: 100%; margin-top: 4px; }
+
+/* denktraining */
+.denk-keuzes { display: grid; grid-template-columns: 1fr 1fr; }
+.denk-keuzes button { font-weight: 700; padding: 12px 8px; }
+.icoon-klein { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+  background: color-mix(in srgb, #c470aa 25%, transparent); color: #c470aa; font-weight: 800; flex: 0 0 auto; }
+.aftellen { background: #c470aa !important; }

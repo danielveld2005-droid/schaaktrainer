@@ -357,7 +357,7 @@ try {
   await laad("#start");
   await totDat(() => document.getElementById("f").contentDocument.querySelector(".held"), 8000);
   let sdoc = document.getElementById("f").contentDocument;
-  ok(sdoc.querySelector(".held .ring") && sdoc.querySelectorAll(".modus").length === 9 && sdoc.querySelector(".verder-knop"),
+  ok(sdoc.querySelector(".held .ring") && sdoc.querySelectorAll(".modus").length === 10 && sdoc.querySelector(".verder-knop"),
     `startscherm: ring, verder-knop en ${sdoc.querySelectorAll(".modus").length} kaarten`);
   const win = document.getElementById("f").contentWindow;
   const om = await win.eval('import("/js/opslag.js")');
@@ -374,6 +374,46 @@ try {
   const tb = document.getElementById("f").contentWindow.testBord;
   tb.flits("e4", false);
   ok(document.getElementById("f").contentDocument.querySelector(".bord .flits.fout"), "veld flitst rood bij een foute zet");
+  // denktraining: hulpfuncties en de vijf oefeningen
+  const dk = await import("../js/denken.js");
+  ok(dk.genummerd("r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3", ["f1b5", "a7a6", "b5c6"]) === "3. Bb5 a6 4. Bxc6",
+    "genummerd: zetnummers");
+  ok(dk.veldUitleg("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", "a1b3").includes("zetten in plaats van"), "veld-uitleg: " + dk.veldUitleg("4k3/8/8/8/8/8/8/N3K3 w - - 0 1", "a1b3"));
+  const dkTekst = () => f.contentDocument.querySelector(".berichten")?.textContent || "";
+  const dkStart = async (soort) => {
+    await laad("#denken/" + soort);
+    await totDat(() => f.contentDocument.querySelector(".verder"), 8000);
+    f.contentDocument.querySelector(".verder").click();
+  };
+  await dkStart("rekenen");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".denk-keuzes button").length === 4), "rekenen: 4 keuzes");
+  f.contentDocument.querySelector(".denk-keuzes button").click();
+  ok(await totDat(() => /Goed gerekend|is het niet/.test(dkTekst())) && dkTekst().includes("De hele lijn"), "rekenen: antwoord + lijn");
+  await dkStart("kandidaat");
+  const kb = f.contentWindow.testBord;
+  for (const m of kb.chess.moves({ verbose: true }).slice(0, 3)) kb.opties.opZet(m.from, m.to, m.promotion);
+  ok(kb.pijlen.length === 3 && !f.contentDocument.querySelector(".extra").disabled, "kandidaat: 3 pijlen, controleer kan");
+  f.contentDocument.querySelector(".extra").click();
+  ok(await totDat(() => dkTekst().includes("Stockfish top 3")), "kandidaat: nagekeken");
+  await dkStart("blinddoek");
+  f.contentDocument.querySelector(".extra").click();
+  const bb = f.contentWindow.testBord;
+  ok(bb.verborgen.size >= 1 && !f.contentDocument.querySelector('.bord img[src*="P.png"]'), "blinddoek: pionnen verdwenen");
+  const bm = bb.chess.moves({ verbose: true })[0];
+  bb.opties.opZet(bm.from, bm.to, bm.promotion);
+  ok(await totDat(() => /zonder te kijken|is het niet/.test(dkTekst())) && bb.verborgen.size === 0, "blinddoek: antwoord, stukken terug");
+  await dkStart("veld");
+  const vb = f.contentWindow.testBord;
+  ok(vb.markeringen.size >= 4 && vb.hintVeld, "beste veld: velden omcirkeld");
+  vb.opties.opTik([...vb.markeringen][0]);
+  ok(await totDat(() => dkTekst().includes("Waarom")), "beste veld: uitleg: " + dkTekst().slice(0, 120));
+  await dkStart("ruilen");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".denk-keuzes button").length === 2), "ruilen: ja/nee");
+  f.contentDocument.querySelector(".denk-keuzes button").click();
+  ok(await totDat(() => dkTekst().includes("met de beste andere zet")), "ruilen: uitleg");
+  await laad("#denken");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".lijst-item").length === 5), "denktraining-menu: 5 oefeningen");
+
   // kritieke stelling opnieuw spelen: 1 zet vasthouden in een gewonnen stelling -> gelukt, over 3 dagen terug
   const hprof = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
   const hfen = "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1";

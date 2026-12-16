@@ -5,7 +5,7 @@ const BESTANDEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/analyse.js", "js/app.js", "js/bord.js", "js/cursus.js", "js/eindspel.js", "js/engine.js", "js/geluid.js",
   "js/lessen.js", "js/opslag.js", "js/partij.js", "js/profiel.js", "js/puzzels.js", "js/race.js", "js/start.js",
-  "js/sync.js", "js/uitleg.js", "js/week.js", "js/snel.js", "js/prestaties.js", "js/waarom.js", "js/zetanalyse.js", "js/weekplan.js", "js/opdracht.js",
+  "js/sync.js", "js/uitleg.js", "js/week.js", "js/snel.js", "js/prestaties.js", "js/waarom.js", "js/zetanalyse.js", "js/weekplan.js", "js/opdracht.js", "js/denken.js", "data/denk.json",
   "lib/chess.js", "lib/stockfish/stockfish-19-lite-single.js", "lib/stockfish/stockfish-19-lite-single.wasm",
   "data/puzzels.json", "data/cursus.json", "data/themas.json", "data/lessen.json", "data/eindspel.json",
   "iconen/icoon-192.png", "iconen/icoon-512.png", "iconen/icoon-maskable-512.png", "fonts/nunito.woff2",

@@ -2,7 +2,7 @@
 import { profiel } from "./opslag.js";
 
 const LIJNEN = "abcdefgh";
-export const PIJL = { groen: "rgba(90,170,80,.8)", rood: "rgba(220,80,70,.75)", blauw: "rgba(80,140,220,.75)" };
+export const PIJL = { groen: "rgba(90,170,80,.8)", rood: "rgba(220,80,70,.75)", blauw: "rgba(80,140,220,.75)", oranje: "rgba(240,150,40,.8)" };
 
 export function stukPlaatje(kleur, type) {
   return `stukken/${kleur}${type.toUpperCase()}.png`;
@@ -22,6 +22,7 @@ export class Bord {
     this.pijlen = [];
     this.hintVeld = null;
     this.markeringen = new Set();   // velden die je aantikt (denkcheck): opties.opTik(veld) beslist
+    this.verborgen = new Set();     // stuksoorten die niet getekend worden (blinddoek)
     this.gekozen = null;
     this.wrap = document.createElement("div");
     this.wrap.className = "bord-wrap";
@@ -92,7 +93,7 @@ export class Bord {
       let html = "";
       if (i % 8 === 0) html += `<span class="co rij">${veld[1]}</span>`;
       if (i >= 56) html += `<span class="co lijn">${veld[0]}</span>`;
-      if (stuk) html += `<img class="stuk" src="${stukPlaatje(stuk.color, stuk.type)}" alt="" draggable="false">`;
+      if (stuk && !this.verborgen.has(stuk.type)) html += `<img class="stuk" src="${stukPlaatje(stuk.color, stuk.type)}" alt="" draggable="false">`;
       v.innerHTML = html;
     }
     if (anim) this.animeer(anim.from, anim.to);

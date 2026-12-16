@@ -6,6 +6,7 @@ import { lesScherm, lessenMenu } from "./lessen.js";
 import { raceScherm } from "./race.js";
 import { coordScherm, dreigingScherm, zichtScherm } from "./snel.js";
 import { opdrachtScherm, spelenScherm } from "./partij.js";
+import { denkMenu, denkScherm } from "./denken.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
 import { startScherm } from "./start.js";
@@ -47,7 +48,7 @@ async function toon() {
   main.innerHTML = "";
   main.scrollTop = 0;
   ctx.extra("");
-  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start", week: "profiel", snel: "start" }[tab];
+  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start", week: "profiel", snel: "start", denken: "start" }[tab];
   terug.hidden = !deel && !ouder;
   terug.onclick = () => ga(deel && !["analyse", "week", "snel"].includes(tab) ? tab : ouder || tab);
   const tabKnop = ouder || tab;
@@ -58,6 +59,7 @@ async function toon() {
     else if (tab === "snel" && deel === "zicht") r = await zichtScherm(main, ctx);
     else if (tab === "snel" && deel === "dreiging") r = await dreigingScherm(main, ctx);
     else if (tab === "snel") r = await coordScherm(main, ctx);
+    else if (tab === "denken") r = deel ? await denkScherm(main, ctx, deel) : await denkMenu(main, ctx, ga);
     else if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
     else if (tab === "lessen") r = deel ? await lesScherm(main, ctx, deel, ga) : await lessenMenu(main, ctx, ga);
     else if (tab === "eindspel") r = deel ? await eindspelScherm(main, ctx, deel) : await eindspelMenu(main, ctx, ga);

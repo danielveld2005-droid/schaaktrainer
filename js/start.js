@@ -32,6 +32,7 @@ const MODI = [
   ["snel", "snel/coord", "Coördinaten", "Vind zoveel mogelijk velden in 30 seconden.", "⊕"],
   ["snel", "snel/zicht", "Bordzicht", "Kijk 5 seconden, beantwoord dan een vraag.", "◉"],
   ["coach", "snel/dreiging", "Dreigingen", "Wat dreigt de tegenstander? Leer kijken vóór je zet.", "⚠"],
+  ["denken", "denken", "Denktraining", "Rekenen, kandidaatzetten, blinddoek, beste veld, ruilen.", "✦"],
 ];
 
 /** Eens per maand herinneren aan een back-up, als er geen sync met de pc is (die is zelf al een back-up). */
