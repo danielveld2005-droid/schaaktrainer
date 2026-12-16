@@ -42,6 +42,7 @@ async function zoekGist() {
 // lijsten die per item worden samengevoegd: [sleutel, score] — de versie met de meeste activiteit wint (zoals sync.py)
 const LIJSTEN = {
   herspelen: ["fen", (e) => [e.pogingen || 0, e.volgende || 0]],
+  doelen: ["id", (e) => [e.weg ? 1 : 0, e.gehaald ? 1 : 0]],
 };
 const groter = (x, y) => x[0] - y[0] || x[1] - y[1];
 

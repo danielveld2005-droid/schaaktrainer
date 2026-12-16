@@ -6,6 +6,7 @@ import { controleer } from "./prestaties.js";
 import { weekRoute, weekplan } from "./weekplan.js";
 import { heeftToken } from "./sync.js";
 import { herspelenKlaar } from "./opdracht.js";
+import { checkDoelen } from "./doelen.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
@@ -115,6 +116,7 @@ export async function startScherm(main, ctx, ga) {
   if (verder) verder.onclick = () => ga("spelen");
   s.querySelectorAll("[data-ga]").forEach((k) => (k.onclick = () => ga(k.dataset.ga)));
   controleer();
+  checkDoelen();
   if (profiel.uitdaging_feest) {
     delete profiel.uitdaging_feest;
     bewaar();

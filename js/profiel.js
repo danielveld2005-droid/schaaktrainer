@@ -35,6 +35,8 @@ export async function profielScherm(main, ctx, ga) {
     <div class="knoppen" style="margin-bottom:12px">
       <button class="knop breed" data-k="week">Weekoverzicht</button>
       <button class="knop breed" data-k="boom">Openingsboom</button>
+      <button class="knop breed" data-k="doelen">Niveaus & doelen</button>
+      <button class="knop breed" data-k="jaar">Jaaroverzicht</button>
       ${lijst.length ? `<button class="knop groen breed" data-k="focus">Focustraining zwakke thema's</button>` : ""}
     </div>
     ${pat.length ? `<div class="kaart"><h2 class="oranje">Patronen in je fouten</h2>${pat.map(([t, th]) =>
@@ -88,6 +90,8 @@ export async function profielScherm(main, ctx, ga) {
   s.querySelectorAll("[data-thema]").forEach((r) => (r.onclick = () => ga(`puzzels/${r.dataset.thema}`)));
   s.querySelector('[data-k="week"]').onclick = () => ga("week");
   s.querySelector('[data-k="boom"]').onclick = () => ga("boom");
+  s.querySelector('[data-k="doelen"]').onclick = () => ga("doelen");
+  s.querySelector('[data-k="jaar"]').onclick = () => ga("jaar");
   const focus = s.querySelector('[data-k="focus"]');
   if (focus) focus.onclick = () => ga("puzzels/focus");
   s.querySelectorAll(".keuzes").forEach((g) => g.querySelectorAll("button").forEach((b) => (b.onclick = () => {

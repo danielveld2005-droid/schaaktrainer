@@ -414,6 +414,22 @@ try {
   await laad("#denken");
   ok(await totDat(() => f.contentDocument.querySelectorAll(".lijst-item").length === 5), "denktraining-menu: 5 oefeningen");
 
+  // ronde 6: niveaus, doelen, jaaroverzicht
+  const r6 = await import("../js/doelen.js");
+  ok(r6.niveaus().length === 7 && r6.niveaus().every((n) => n.niveau >= 0 && n.niveau <= 5), "niveaus per onderdeel");
+  const r6j = r6.jaarOverzicht();
+  ok(r6j.perMaand.length === 12 && typeof r6j.puzzels === "number", "jaaroverzicht rekent");
+  await laad("#doelen");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".niveau").length === 7), "doelenscherm: 7 niveaus");
+  f.contentDocument.querySelector('[data-k="nieuw"]').click();
+  f.contentDocument.querySelector('[data-k="plus"]').click();
+  f.contentDocument.querySelector('[data-k="opslaan"]').click();
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".doel").length === 1), "nieuw doel opgeslagen");
+  f.contentDocument.querySelector(".doel .weg").click();
+  ok(await totDat(() => !f.contentDocument.querySelector(".doel")), "doel verwijderd");
+  await laad("#jaar");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".maanden > div").length === 12), "jaaroverzicht-scherm");
+
   // ronde 5: speelstijl, voorgift, verder spelen en weekuitdaging
   const r5 = await import("../js/partij.js");
   const r5C = (await import("../lib/chess.js")).Chess;

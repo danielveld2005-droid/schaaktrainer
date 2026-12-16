@@ -9,6 +9,7 @@ import { opdrachtScherm, spelenScherm } from "./partij.js";
 import { denkMenu, denkScherm } from "./denken.js";
 import { reeksLes, reeksMenu } from "./reeksen.js";
 import { boomScherm } from "./boom.js";
+import { doelenScherm, jaarScherm } from "./doelen.js";
 import { profielScherm } from "./profiel.js";
 import { puzzelScherm } from "./puzzels.js";
 import { startScherm } from "./start.js";
@@ -50,7 +51,7 @@ async function toon() {
   main.innerHTML = "";
   main.scrollTop = 0;
   ctx.extra("");
-  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start", week: "profiel", snel: "start", denken: "start", reeks: "lessen", reeksles: "lessen", boom: "profiel" }[tab];
+  const ouder = { analyse: "profiel", lessen: "start", eindspel: "start", week: "profiel", snel: "start", denken: "start", reeks: "lessen", reeksles: "lessen", boom: "profiel", doelen: "profiel", jaar: "profiel" }[tab];
   terug.hidden = !deel && !ouder;
   terug.onclick = () => ga(tab === "reeksles" ? `reeks/${deel.split(".")[0]}` : deel && !["analyse", "week", "snel", "reeks"].includes(tab) ? tab : ouder || tab);
   const tabKnop = ouder || tab;
@@ -64,6 +65,8 @@ async function toon() {
     else if (tab === "reeks") r = await reeksMenu(main, ctx, ga, deel || "matpatronen");
     else if (tab === "reeksles") r = await reeksLes(main, ctx, ga, deel);
     else if (tab === "boom") r = await boomScherm(main, ctx);
+    else if (tab === "doelen") r = await doelenScherm(main, ctx, ga);
+    else if (tab === "jaar") r = await jaarScherm(main, ctx);
     else if (tab === "denken") r = deel ? await denkScherm(main, ctx, deel) : await denkMenu(main, ctx, ga);
     else if (tab === "puzzels") r = await puzzelScherm(main, ctx, deel || null);
     else if (tab === "lessen") r = deel ? await lesScherm(main, ctx, deel, ga) : await lessenMenu(main, ctx, ga);
