@@ -1,12 +1,14 @@
 // Tactieklessen: uitleg + een voorbeeld om zelf te proberen, daarna puzzels over precies dat thema.
+import { tabs } from "./reeksen.js";
 import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
 import { bewaar, el, esc, gegevens, profiel } from "./opslag.js";
 
 export async function lessenMenu(main, ctx, ga) {
-  ctx.titel("Tactieklessen");
+  ctx.titel("Lessen");
   const lessen = await gegevens("lessen");
+  main.append(tabs("tactiek", ga));
   // aanraders: de thema's waar je het zwakst in bent
   const score = (t) => profiel.themas[t]?.pogingen ? profiel.themas[t].rating : profiel.rating + 1;
   const zwak = new Set(lessen.map((l) => l.thema).sort((a, b) => score(a) - score(b)).slice(0, 3)

@@ -48,6 +48,58 @@ function nulzetFen(fen) {
 
 const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 
+// ---------- speelstijl en voorgift (zoals schaakbrein.stijl_bonus en partij.voorgift_fen op de pc) ----------
+export const STIJLEN = [["normaal", "Normaal"], ["aanvaller", "Aanvaller"], ["verdediger", "Verdediger"], ["ruiler", "Ruiler"]];
+export const VOORGIFT = [["geen", "Geen"], ["paard", "Paard"], ["toren", "Toren"], ["dame", "Dame"]];
+const WAARDE = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+const afstand = (a, b) => Math.max(Math.abs(a.charCodeAt(0) - b.charCodeAt(0)), Math.abs(+a[1] - +b[1]));
+
+export function stijlBonus(ch, m, stijl) {
+  if (!stijl || stijl === "normaal") return 0;
+  const vijand = ch.board().flat().find((v) => v && v.type === "k" && v.color !== m.color)?.square;
+  if (stijl === "aanvaller") {
+    let b = 0;
+    if (m.san.includes("+") || m.san.includes("#")) b += 25;
+    if (m.captured) b += 10;
+    if (vijand && m.piece !== "k") b += 6 * (afstand(m.from, vijand) - afstand(m.to, vijand));
+    if (m.piece === "p" && vijand && Math.abs(m.to.charCodeAt(0) - vijand.charCodeAt(0)) <= 1) b += 10;
+    return b;
+  }
+  if (stijl === "verdediger") {
+    let b = 0;
+    if (m.flags.includes("k") || m.flags.includes("q")) b += 30;
+    const eigenHelft = m.color === "w" ? +m.to[1] <= 4 : +m.to[1] >= 5;
+    if (eigenHelft && m.piece !== "k") b += 8;
+    const koning = ch.board().flat().find((v) => v && v.type === "k" && v.color === m.color)?.square;
+    if (koning && m.piece !== "k" && afstand(m.to, koning) <= 2) b += 8;
+    if (m.san.includes("+")) b -= 5;
+    return b;
+  }
+  if (stijl === "ruiler") {
+    if (m.captured && !m.flags.includes("e")) return WAARDE[m.captured] === WAARDE[m.piece] && m.piece !== "p" ? 35 : 10;
+    if (m.piece === "p") return 0;
+    const na = new Chess(ch.fen());
+    na.move(m);
+    // een ruil aanbieden: vanaf het nieuwe veld een gelijkwaardig stuk aanvallen
+    const d = na.fen().split(" "); d[1] = m.color; d[3] = "-";
+    let probe;
+    try { probe = new Chess(d.join(" ")); } catch { return 0; }
+    return probe.moves({ square: m.to, verbose: true }).some((x) => x.captured && WAARDE[x.captured] === WAARDE[m.piece]) ? 15 : 0;
+  }
+  return 0;
+}
+
+export function voorgiftFen(soort, computer) {
+  const ch = new Chess();
+  if (!["paard", "toren", "dame"].includes(soort)) return ch.fen();
+  const rij = computer === "w" ? "1" : "8";
+  ch.remove({ paard: "b", toren: "a", dame: "d" }[soort] + rij);
+  const d = ch.fen().split(" ");
+  if (soort === "toren") d[2] = d[2].replace(computer === "w" ? "Q" : "q", "") || "-";
+  return new Chess(d.join(" ")).fen();
+}
+
+
 // ---------- instellingen-scherm ----------
 /** Een opdracht (kritieke stelling, uitdaging): klaargezet in profiel.opdracht_nu. */
 export function opdrachtScherm(main, ctx, soort = "opdracht") {
@@ -60,7 +112,7 @@ export function opdrachtScherm(main, ctx, soort = "opdracht") {
 export function spelenScherm(main, ctx, opnieuw) {
   if (profiel.lopend && !opnieuw) return partijScherm(main, ctx, profiel.lopend);
   ctx.titel("Spelen");
-  const keuze = profiel.laatsteKeuze || { kleur: "wit", niveau: 0, coach: true };
+  const keuze = { stijl: "normaal", voorgift: "geen", ...(profiel.laatsteKeuze || { kleur: "wit", niveau: 0, coach: true }) };
   keuze.denkcheck = profiel.denkcheck_aan !== false;
   const s = el(`<div>
     <div class="kaart"><h2>Tegen de computer</h2>
@@ -68,6 +120,9 @@ export function spelenScherm(main, ctx, opnieuw) {
     <h3>Jouw kleur</h3><div class="keuzes" data-g="kleur"></div>
     <h3>Tegenstander</h3><div class="keuzes" data-g="niveau"></div>
     <p class="klein auto"></p>
+    <h3>Speelstijl</h3><div class="keuzes" data-g="stijl"></div>
+    <p class="klein stijl-uitleg"></p>
+    <h3>Voorgift: computer speelt zonder</h3><div class="keuzes" data-g="voorgift"></div>
     <h3>Coach</h3><div class="keuzes" data-g="coach"></div>
     <div class="denk"><h3>Denkcheck</h3><div class="keuzes" data-g="denkcheck"></div>
       <p class="klein">De coach vraagt soms vóór je zet welke stukken van jou weg kunnen. Zo leer je eerst kijken.</p></div>
@@ -76,6 +131,8 @@ export function spelenScherm(main, ctx, opnieuw) {
   const groepen = {
     kleur: [["wit", "Wit"], ["zwart", "Zwart"], ["willekeurig", "Willekeurig"]],
     niveau: NIVEAUS.map((n, i) => [i, n.rating ? `${n.naam} (±${n.rating})` : n.naam]),
+    stijl: STIJLEN,
+    voorgift: VOORGIFT,
     coach: [[true, "Met coach"], [false, "Zonder coach"]],
     denkcheck: [[true, "Aan"], [false, "Uit"]],
   };
@@ -92,6 +149,11 @@ export function spelenScherm(main, ctx, opnieuw) {
     s.querySelector(".denk").style.display = keuze.coach ? "" : "none";
     s.querySelector(".auto").textContent = keuze.niveau === 0
       ? `Automatisch past zich aan: nu ±${profiel.computer_rating}. Win je, dan wordt hij sterker.` : "";
+    s.querySelector(".stijl-uitleg").textContent = {
+      normaal: "", aanvaller: "Speelt graag schaakjes, slagen en zetten richting je koning.",
+      verdediger: "Rokeert vroeg en houdt zijn stukken dicht bij huis.",
+      ruiler: "Ruilt graag stukken. Goed om eindspellen te oefenen." }[keuze.stijl]
+      + (keuze.voorgift !== "geen" ? ` Voorgift: de computer begint zonder ${keuze.voorgift}; telt niet mee voor Automatisch.` : "");
   };
   teken();
   s.querySelector('[data-k="start"]').onclick = () => {
@@ -99,8 +161,11 @@ export function spelenScherm(main, ctx, opnieuw) {
     profiel.denkcheck_aan = keuze.denkcheck;
     const kleur = keuze.kleur === "willekeurig" ? (Math.random() < 0.5 ? "w" : "b") : keuze.kleur === "wit" ? "w" : "b";
     const rating = NIVEAUS[keuze.niveau].rating || profiel.computer_rating;
-    profiel.lopend = { fen: new Chess().fen(), zetten: [], kleur, rating, auto: keuze.niveau === 0,
-      naam: NIVEAUS[keuze.niveau].naam, coach: keuze.coach, terugnames: 0 };
+    const start = voorgiftFen(keuze.voorgift, kleur === "w" ? "b" : "w");
+    profiel.lopend = { fen: start, zetten: [], kleur, rating, auto: keuze.niveau === 0 && keuze.voorgift === "geen",
+      naam: NIVEAUS[keuze.niveau].naam, coach: keuze.coach, terugnames: 0,
+      ...(keuze.stijl !== "normaal" ? { stijl: keuze.stijl } : {}),
+      ...(keuze.voorgift !== "geen" ? { start_fen: start, voorgift: keuze.voorgift } : {}) };
     bewaar();
     main.innerHTML = "";
     partijScherm(main, ctx, profiel.lopend);
@@ -362,7 +427,8 @@ function partijScherm(main, ctx, spel) {
       uci = m.from + m.to + (m.promotion || "");
     } else {
       const lijnen = await engine.analyse(ch.fen(), { diepte: niveau.rating > 1500 ? 12 : 9, multipv: Math.min(8, moves.length) });
-      const kand = lijnen.filter((l) => l.pv.length).map((l) => [l.pv[0], cp(l.score)]);
+      const perUci = Object.fromEntries(moves.map((m) => [m.from + m.to + (m.promotion || ""), m]));
+      const kand = lijnen.filter((l) => l.pv.length).map((l) => [l.pv[0], cp(l.score) + (perUci[l.pv[0]] ? stijlBonus(ch, perUci[l.pv[0]], spel.stijl) : 0)]);
       const beste = Math.max(...kand.map((k) => k[1]));
       const gewichten = kand.map(([, s]) => Math.exp(-(beste - s) / niveau.temp));
       let r = Math.random() * gewichten.reduce((a, b) => a + b, 0);
@@ -408,7 +474,7 @@ function partijScherm(main, ctx, spel) {
     const lijnen = (await engine.analyse(ch.fen(), { diepte, multipv: Math.min(14, moves.length) })).filter((l) => l.pv.length);
     const perUci = Object.fromEntries(moves.map((m) => [m.from + m.to + (m.promotion || ""), m]));
     const gewichtNatuur = Math.max(0.2, Math.min(1, (1700 - rating) / 1100));
-    const kand = lijnen.filter((l) => perUci[l.pv[0]]).map((l) => [l.pv[0], cp(l.score) + gewichtNatuur * natuurlijk(perUci[l.pv[0]], ply)]);
+    const kand = lijnen.filter((l) => perUci[l.pv[0]]).map((l) => [l.pv[0], cp(l.score) + gewichtNatuur * natuurlijk(perUci[l.pv[0]], ply) + stijlBonus(ch, perUci[l.pv[0]], spel.stijl)]);
     let uci;
     if (!kand.length || Math.random() < niveau.willekeurig) {
       const alle = moves.map((m) => [m.from + m.to + (m.promotion || ""), natuurlijk(m, ply)]).sort((a, b) => b[1] - a[1]);
@@ -582,6 +648,7 @@ function partijScherm(main, ctx, spel) {
     bericht(tekst, uitslag === "gewonnen" ? "goed" : uitslag === "verloren" ? "fout" : "info");
     profiel.partijen.push({ datum: Date.now(), kleur: spel.kleur, uitslag, tegen: spel.rating, naam: spel.naam,
       coach: spel.coach, terugnames: spel.terugnames, zetten: spel.zetten, aantal: ch.history().length,
+      ...(spel.start_fen ? { start_fen: spel.start_fen } : {}),
       denktijd: spel.zetten.map((_, i) => spel.denktijd?.[i] ?? null) });
     spel.nr = profiel.partijen.length - 1;
     setTimeout(() => window.dispatchEvent(new Event("schaaktrainer-partij-klaar")), 3000);
@@ -594,6 +661,10 @@ function partijScherm(main, ctx, spel) {
     }
     if (ch.history().length >= 10 || uitslag !== "verloren") telDag("partijen");
     if (spel.coach) telWeek("partij");
+    if (uitslag === "gewonnen" && !spel.verder && !spel.voorgift) {
+      telWeek("winst");
+      if (spel.stijl) telWeek("winst_stijl");
+    }
     delete profiel.lopend;
     bewaar();
     speel("einde");

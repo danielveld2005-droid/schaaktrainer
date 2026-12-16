@@ -2,7 +2,7 @@
 import { Chess } from "../lib/chess.js";
 import { Bord, PIJL } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
-import { DAG, bewaar, el, esc, gegevens, profiel, telDag, telWeek, wacht } from "./opslag.js";
+import { DAG, bewaar, el, esc, gegevens, profiel, speelVerder, telDag, telWeek, wacht } from "./opslag.js";
 
 /** Eigen puzzels (uit je geanalyseerde partijen) die nu herhaald moeten worden. */
 export function eigenKlaar() {
@@ -26,6 +26,7 @@ function verwerk(puzzel, score) {
     info.pogingen++;
     if (score === 1) info.goed++;
   }
+  if (score === 1) telWeek("puzzel_goed");
   profiel.gespeeld++;
   profiel.gedaan.push(puzzel.id);
   if (profiel.gedaan.length > 4000) profiel.gedaan = profiel.gedaan.slice(-4000);
@@ -89,6 +90,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
       <button class="knop" data-k="hint">Hint</button>
       <button class="knop" data-k="oplossing">Oplossing</button>
       <button class="knop groen breed" data-k="volgende">Volgende puzzel</button>
+<button class="knop breed" data-k="speelverder">Speel verder ▶</button>
       <button class="knop breed" data-k="race" style="display:${vastThema ? "none" : ""}">⚡ Puzzelrace</button>
     </div></div>`);
   scherm.append(paneel);
@@ -98,6 +100,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
   knop("hint").onclick = hint;
   knop("oplossing").onclick = toonOplossing;
   knop("volgende").onclick = nieuw;
+  knop("speelverder").onclick = () => speelVerder(ch.fen(), kleur);
   knop("race").onclick = () => { location.hash = "puzzels/race"; };
 
   function bericht(tekst, klasse = "", nieuwBlok = false) {
@@ -112,6 +115,7 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
     knop("hint").disabled = status !== "aan_zet";
     knop("oplossing").disabled = status !== "aan_zet";
     knop("volgende").style.display = status === "klaar" ? "" : "none";
+    knop("speelverder").style.display = status === "klaar" && !ch.isGameOver() ? "" : "none";
     ctx.titel(vastThema === "focus" ? "Focustraining" : vastThema ? `Puzzels · ${themaNamen[vastThema][0]}` : "Puzzels");
   }
 
@@ -134,7 +138,8 @@ export async function puzzelScherm(main, ctx, vastThema = null) {
       bord.laatste = null; bord.pijlen = []; bord.hintVeld = null;
       score = 1; hintNiveau = 0; verwerkt = false; stap = 1;
       bord.teken(ch);
-      bericht(`★ Uit je eigen partij: hier speelde je ${eigen.gespeeldSan} (${eigen.label.toLowerCase()}). Wat was beter?`, "let-op", true);
+      if (eigen.straf) bericht(`★ Uit je online partij: je tegenstander speelde net ${eigen.tegenSan}, een grote fout. Hoe straf je dat af?`, "let-op", true);
+      else bericht(`★ Uit je eigen partij: hier speelde je ${eigen.gespeeldSan} (${eigen.label.toLowerCase()}). Wat was beter?`, "let-op", true);
       status = "aan_zet";
       bijwerken();
       return;

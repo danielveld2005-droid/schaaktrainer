@@ -414,6 +414,58 @@ try {
   await laad("#denken");
   ok(await totDat(() => f.contentDocument.querySelectorAll(".lijst-item").length === 5), "denktraining-menu: 5 oefeningen");
 
+  // ronde 5: speelstijl, voorgift, verder spelen en weekuitdaging
+  const r5 = await import("../js/partij.js");
+  const r5C = (await import("../lib/chess.js")).Chess;
+  const r5b = new r5C("r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5Q2/PPPP1PPP/RNB1K1NR w KQkq - 2 3");
+  const r5m = r5b.moves({ verbose: true }).find((m) => m.from === "f3" && m.to === "f7");
+  ok(r5.stijlBonus(r5b, r5m, "aanvaller") > r5.stijlBonus(r5b, r5m, "verdediger") && r5.stijlBonus(r5b, r5m, "normaal") === 0, "stijlbonus: aanvaller vs verdediger");
+  const r5v = new r5C(r5.voorgiftFen("toren", "b"));
+  ok(!r5v.get("a8") && !r5v.fen().split(" ")[2].includes("q"), "voorgift: zwart zonder toren a8, geen lange rokade");
+  const r5o = await import("../js/opslag.js");
+  const r5u = r5o.weekUitdaging();
+  ok(r5u.tekst && r5u.doel > 0, "weekuitdaging: " + r5u.tekst);
+  await laad("#start");
+  ok(await totDat(() => f.contentDocument.querySelector(".uitdaging")), "startscherm: kaart weekuitdaging");
+  await laad("#spelen");
+  ok(await totDat(() => f.contentDocument.querySelector('[data-g="stijl"]')?.children.length === 4 && f.contentDocument.querySelector('[data-g="voorgift"]')), "spelen: stijl- en voorgiftkeuze");
+
+  // ronde 4: lesreeksen, openingsvallen, openingsboom en eindspel 'houden'
+  const rsData = await (await fetch("../data/reeksen.json")).json();
+  ok(rsData.matpatronen.length === 8 && rsData.vallen.length >= 10 && rsData.strategie.length === 5, "reeksen.json: mat, vallen en strategie");
+  await laad("#reeks/matpatronen");
+  ok(await totDat(() => f.contentDocument.querySelectorAll(".lijst-item").length === 8 && f.contentDocument.querySelector(".reeks-tabs")), "matpatronen-menu met tabs");
+  const rsMat = rsData.matpatronen[0];
+  await laad(`#reeksles/matpatronen.${rsMat.id}`);
+  await totDat(() => f.contentWindow.testBord, 8000);
+  const rsBord = f.contentWindow.testBord, rsVb = rsMat.voorbeelden[0].uci;
+  rsBord.opties.opZet(rsVb.slice(0, 2), rsVb.slice(2, 4), rsVb[4]);
+  ok(await totDat(() => f.contentDocument.querySelector(".berichten").textContent.includes("✔")), "matpatroon: voorbeeld opgelost");
+  f.contentDocument.querySelector('[data-k="verder"]').click();
+  ok(await totDat(() => f.contentDocument.querySelector(".status").textContent.includes("Oefenen 1/")), "matpatroon: oefenen begint");
+  const rsPz = rsMat.puzzels[0][2].split(" ");
+  const rsB2 = f.contentWindow.testBord;
+  rsB2.opties.opZet(rsPz[1].slice(0, 2), rsPz[1].slice(2, 4), rsPz[1][4]);
+  ok(await totDat(() => /goed|mat|En nu/.test(f.contentDocument.querySelector(".berichten").textContent)), "matpatroon: eerste puzzelzet goed");
+  const rsVal = rsData.vallen[0];
+  await laad(`#reeksles/vallen.${rsVal.id}`);
+  await totDat(() => f.contentWindow.testBord, 8000);
+  for (let i = 0; i < rsVal.zetten.length; i += 2) {
+    const u = rsVal.zetten[i], vb = f.contentWindow.testBord;
+    await totDat(() => vb.opties.magZetten() !== null, 3000);
+    vb.opties.opZet(u.slice(0, 2), u.slice(2, 4), u[4]);
+  }
+  ok(await totDat(() => f.contentDocument.body.textContent.includes("De val is dichtgeklapt")), "val: herdersmat helemaal gespeeld");
+  const obm = await import("../js/boom.js");
+  const bmP = [{ kleur: "w", uitslag: "gewonnen", zetten: ["e2e4", "e7e5"] }, { kleur: "w", uitslag: "verloren", zetten: ["e2e4", "c7c5"] },
+    { kleur: "w", uitslag: "gewonnen", zetten: ["d2d4", "d7d5"] }, { kleur: "b", uitslag: "gewonnen", zetten: ["e2e4"] }];
+  const bm1 = obm.openingsboom(bmP, "w", []), bm2 = obm.openingsboom(bmP, "w", ["e2e4"]);
+  ok(bm1[0][1] === "e4" && bm1[0][2] === 2 && bm1[0][3] === 50 && bm2.length === 2, "openingsboom: telling en score");
+  await laad("#boom");
+  ok(await totDat(() => f.contentDocument.querySelector(".boom-lijst")), "openingsboom-scherm");
+  const es = (await (await fetch("../data/eindspel.json")).json()).map((l) => l.id);
+  ok(["oppositie", "vierkant", "lucena", "philidor"].every((x) => es.includes(x)), "eindspel: 4 nieuwe lessen");
+
   // kritieke stelling opnieuw spelen: 1 zet vasthouden in een gewonnen stelling -> gelukt, over 3 dagen terug
   const hprof = JSON.parse(localStorage.getItem("schaaktrainer-profiel"));
   const hfen = "4k3/8/8/8/8/8/8/Q3K3 w - - 0 1";

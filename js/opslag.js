@@ -74,6 +74,40 @@ export function telWeek(sleutel, n = 1) {
   const week = dezeWeek();
   if (profiel.week_eigen?.week !== week) profiel.week_eigen = { week, gedaan: {} };
   profiel.week_eigen.gedaan[sleutel] = (profiel.week_eigen.gedaan[sleutel] || 0) + n;
+  checkUitdaging();
+}
+
+// ---------- wekelijkse uitdaging (zoals trainer.weekuitdaging op de pc: zelfde lijst, zelfde volgorde) ----------
+export const UITDAGINGEN = [
+  { sleutel: "winst", doel: 3, tekst: "Win 3 partijen tegen de computer", route: "spelen" },
+  { sleutel: "puzzel_goed", doel: 40, tekst: "Los 40 puzzels in één keer goed op", route: "puzzels" },
+  { sleutel: "schoon", doel: 2, tekst: "Speel 2 partijen zonder blunder", route: "spelen" },
+  { sleutel: "eindspel", doel: 3, tekst: "Haal 3 eindspellessen", route: "eindspel" },
+  { sleutel: "val", doel: 3, tekst: "Zet 3 openingsvallen zonder fout", route: "reeks/vallen" },
+  { sleutel: "denken", doel: 4, tekst: "Doe 4 rondes denktraining", route: "denken" },
+  { sleutel: "winst_stijl", doel: 1, tekst: "Win van de Aanvaller, Verdediger of Ruiler", route: "spelen" },
+  { sleutel: "herhalen", doel: 10, tekst: "Herhaal 10 openingslijnen", route: "openingen/herhalen" },
+];
+
+export function weekUitdaging() {
+  const week = dezeWeek();
+  const [jaar, nr] = week.split("-W").map(Number);
+  const u = UITDAGINGEN[(jaar * 53 + nr) % UITDAGINGEN.length];
+  const eigen = profiel.week_eigen?.week === week ? profiel.week_eigen.gedaan : {};
+  const anderen = profiel.week_anderen?.week === week ? profiel.week_anderen.gedaan : {};
+  const gedaan = (eigen[u.sleutel] || 0) + (anderen[u.sleutel] || 0);
+  return { ...u, week, gedaan: Math.min(gedaan, u.doel), gehaald: !!profiel.lessen?.[`uitdaging:${week}`] || gedaan >= u.doel };
+}
+
+export function checkUitdaging() {
+  const u = weekUitdaging();
+  const lessen = (profiel.lessen ||= {});
+  if (u.gedaan >= u.doel && !lessen[`uitdaging:${u.week}`]) {
+    lessen[`uitdaging:${u.week}`] = true;
+    profiel.uitdaging_feest = u.tekst;
+    return true;
+  }
+  return false;
 }
 
 // Kleurthema (warm, nacht, dag) op de pagina zetten
@@ -157,3 +191,11 @@ export function melding(tekst, ms = 2600) {
 }
 
 export const wacht = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Speel een partij verder vanuit een stelling (na een puzzel, les of openingslijn), met de coach. */
+export function speelVerder(fen, kleur) {
+  profiel.lopend = { fen, start_fen: fen, zetten: [], kleur, rating: profiel.computer_rating, auto: false,
+    naam: "Verder spelen", coach: true, terugnames: 0, verder: true };
+  bewaar();
+  location.hash = "#spelen";
+}

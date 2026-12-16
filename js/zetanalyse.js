@@ -58,8 +58,8 @@ export function offer(fen, uci) {
 }
 
 /** Rekent de hele partij door. voortgang(deel) wordt tussendoor aangeroepen. */
-export async function analyseer(zetten, kleur, voortgang = () => {}, gestopt = () => false, diepte = DIEPTE) {
-  const ch = new Chess();
+export async function analyseer(zetten, kleur, voortgang = () => {}, gestopt = () => false, diepte = DIEPTE, startFen = undefined) {
+  const ch = new Chess(startFen);
   const standen = [];   // per stelling: cp vanuit wit, en de 3 beste lijnen (score vanuit wie aan zet is)
   for (let i = 0; i <= zetten.length; i++) {
     if (ch.isCheckmate()) standen.push({ cp: ch.turn() === "w" ? -10000 : 10000, lijnen: [] });
@@ -73,7 +73,7 @@ export async function analyseer(zetten, kleur, voortgang = () => {}, gestopt = (
     voortgang((i + 1) / (zetten.length + 1));
     if (i < zetten.length) ch.move(zetVan(zetten[i]));
   }
-  const bord = new Chess();
+  const bord = new Chess(startFen);
   const res = [];
   for (let i = 0; i < zetten.length; i++) {
     const wie = bord.turn(), teken = wie === "w" ? 1 : -1, uci = zetten[i];

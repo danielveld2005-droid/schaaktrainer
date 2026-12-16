@@ -4,7 +4,7 @@ import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { cp, engine, winkans } from "./engine.js";
 import { speel } from "./geluid.js";
-import { bewaar, el, esc, profiel } from "./opslag.js";
+import { bewaar, el, esc, profiel, telWeek } from "./opslag.js";
 import { beschrijfZet, zin } from "./waarom.js";
 import { DENKFOUTEN, FOUTEN, LABEL, analyseer, cijferVan, coachSamenvatting, foutenInfo, geschatteRating, grootsteFout,
   kantelpunten, openingsVerslag, patronen, tijdVerslag, zetNummer } from "./zetanalyse.js";
@@ -14,10 +14,21 @@ export { LABEL, analyseer };
 const zetVan = (u) => ({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] });
 const cijferKlasse = (c) => (c >= 85 ? "goed" : c >= 55 ? "let-op" : c >= 30 ? "oranje" : "fout");
 
-function maakEigenPuzzels(analyse, kleur) {
+function maakEigenPuzzels(analyse, kleur, ookStraf = false) {
   const lijst = (profiel.eigen_puzzels ||= []);
   const bestaand = new Set(lijst.map((p) => p.fen));
   let n = 0;
+  // geïmporteerde partijen: ook de grote fouten van je tegenstander ("hoe straf je dit af?"), max 3 (zoals de pc)
+  if (ookStraf) {
+    let s = 0;
+    for (let i = 0; i + 1 < analyse.zetten.length && s < 3; i++) {
+      const r = analyse.zetten[i], v = analyse.zetten[i + 1];
+      if (r.kleur === kleur || !["Blunder", "Fout"].includes(r.label) || !v.beste || ["Blunder", "Fout", "Gemiste kans"].includes(v.label) || bestaand.has(v.fen)) continue;
+      lijst.push({ fen: v.fen, beste: v.beste, besteSan: v.besteSan, gespeeldSan: v.san, label: "Straf", straf: true, tegenSan: r.san,
+        tactiek: v.tactiek, uitleg: v.uitleg, volgende: Date.now(), interval: 0, goed: 0, fout: 0 });
+      bestaand.add(v.fen); n++; s++;
+    }
+  }
   for (const r of analyse.zetten) {
     if (r.kleur !== kleur || !["Blunder", "Fout", "Gemiste kans"].includes(r.label) || !r.beste || bestaand.has(r.fen)) continue;
     lijst.push({ fen: r.fen, beste: r.beste, besteSan: r.besteSan, gespeeldSan: r.san, label: r.label,
@@ -41,7 +52,7 @@ export async function analyseScherm(main, ctx, nr) {
       <p class="klein">Per stelling worden de 3 beste zetten uitgerekend: ongeveer 1 à 2 seconden per zet.</p></div>`);
     main.append(k);
     const a = await analyseer(partij.zetten, partij.kleur,
-      (d) => { k.querySelector(".balk div").style.width = `${Math.round(d * 100)}%`; }, weg);
+      (d) => { k.querySelector(".balk div").style.width = `${Math.round(d * 100)}%`; }, weg, undefined, partij.start_fen);
     if (!a || weg()) return;
     const eerste = !partij.analyse;
     partij.analyse = a;
@@ -51,7 +62,9 @@ export async function analyseScherm(main, ctx, nr) {
     partij.cijfers = a.zetten.map((r) => (r.kleur === partij.kleur ? r.cijfer : null));
     partij.geschat = geschatteRating(a, partij.kleur);
     if (eerste) {
-      n = maakEigenPuzzels(a, partij.kleur);
+      const mijn = a.zetten.filter((r) => r.kleur === partij.kleur);
+      if (!partij.import && mijn.length >= 15 && !mijn.some((r) => r.label === "Blunder")) telWeek("schoon");
+      n = maakEigenPuzzels(a, partij.kleur, !!partij.import);
       const g = grootsteFout(a, partij.kleur);
       if (g) herspeelToevoegen(g.fen, partij.kleur, g.cpVoor * (partij.kleur === "w" ? 1 : -1), g.san, g.besteSan,
         new Date(partij.datum).toLocaleDateString("nl-NL"));

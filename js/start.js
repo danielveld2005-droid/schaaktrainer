@@ -1,6 +1,6 @@
 // Startscherm: dagtraining met de volgende stap, je reeks, en snel naar alles toe.
 import { teHerhalen } from "./cursus.js";
-import { DAGDOEL, dagGehaald, dagInfo, el, esc, gegevens, profiel, reeks } from "./opslag.js";
+import { DAGDOEL, bewaar, confetti, dagGehaald, dagInfo, el, esc, gegevens, melding, profiel, reeks, weekUitdaging } from "./opslag.js";
 import { eigenKlaar, zwaksteThema } from "./puzzels.js";
 import { controleer } from "./prestaties.js";
 import { weekRoute, weekplan } from "./weekplan.js";
@@ -26,7 +26,7 @@ const MODI = [
   ["puzzels", "puzzels", "Puzzels", "Tactiek, extra gericht op je zwakke thema's.", "n"],
   ["coach", "spelen", "Coach", "Spelen met uitleg bij fouten en dreigingen.", "q"],
   ["openingen", "openingen", "Openingen", "Cursus van beginner tot gevorderd.", "b"],
-  ["tactiek", "lessen", "Tactiek", "Vork, penning, spies: uitleg + puzzels.", "p"],
+  ["tactiek", "lessen", "Lessen", "Tactiek, matpatronen, strategie en openingsvallen.", "p"],
   ["eindspel", "eindspel", "Eindspel", "Mat zetten en pionnen promoveren.", "r"],
   ["snel", "puzzels/race", "Puzzelrace", "Zoveel mogelijk puzzels in 3 minuten.", "⚡"],
   ["snel", "snel/coord", "Coördinaten", "Vind zoveel mogelijk velden in 30 seconden.", "⊕"],
@@ -50,6 +50,13 @@ export function icoon(teken) {
 
 const VLAM = `<svg viewBox="0 0 30 38"><path d="M15 1c2 6 9 10 11 18 2 9-4 18-11 18S2 32 3 24c1-5 4-7 5-11 2 3 3 5 3 7 1-7 2-13 4-19z" fill="var(--oranje)"/>
   <path d="M15 17c3 4 6 7 6 12 0 4-3 7-6 7s-6-3-6-7c0-3 2-5 3-7 1 2 1 3 2 4 0-3 0-6 1-9z" fill="var(--geel)"/></svg>`;
+
+function uitdagingKaart() {
+  const u = weekUitdaging();
+  return `<div class="kaart uitdaging ${u.gehaald ? "" : "klikbaar"}" ${u.gehaald ? "" : `data-ga="${u.route}"`}>
+    <div class="rij"><h2>★ Weekuitdaging</h2><span class="klein ${u.gehaald ? "goed" : ""}">${u.gehaald ? "✓ gehaald" : `${u.gedaan}/${u.doel}`}</span></div>
+    <p>${esc(u.tekst)}</p><div class="balk"><div style="width:${Math.round((100 * u.gedaan) / u.doel)}%"></div></div></div>`;
+}
 
 export async function startScherm(main, ctx, ga) {
   ctx.titel("Schaaktrainer");
@@ -88,6 +95,7 @@ export async function startScherm(main, ctx, ga) {
         <span class="${t.gedaan >= t.doel ? "goed" : "oranje"}">${t.gedaan >= t.doel ? "✓" : "○"}</span>
         <span class="naam">${esc(t.tekst)}</span><span class="klein">${Math.min(t.gedaan, t.doel)}/${t.doel}</span>
         <div class="balk"><div style="width:${Math.round((100 * Math.min(t.gedaan, t.doel)) / t.doel)}%"></div></div></div>`).join("")}</div>
+    ${uitdagingKaart()}
     ${profiel.lopend ? `<div class="kaart klikbaar verder m-coach" style="border-left:4px solid var(--accent)"><h2>▶ Verder met je partij</h2>
       <p>${profiel.lopend.zetten.length} zetten gespeeld tegen ${esc(profiel.lopend.naam)}.</p></div>` : ""}
     <div class="modi">${MODI.map(([m, route, titel, uitleg, teken], i) => `<div class="modus m-${m}" data-ga="${route}">
@@ -107,4 +115,10 @@ export async function startScherm(main, ctx, ga) {
   if (verder) verder.onclick = () => ga("spelen");
   s.querySelectorAll("[data-ga]").forEach((k) => (k.onclick = () => ga(k.dataset.ga)));
   controleer();
+  if (profiel.uitdaging_feest) {
+    delete profiel.uitdaging_feest;
+    bewaar();
+    confetti();
+    melding("★ Weekuitdaging gehaald!");
+  }
 }

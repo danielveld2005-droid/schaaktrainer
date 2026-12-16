@@ -54,7 +54,8 @@ export async function eindspelScherm(main, ctx, id) {
   function bijwerken() {
     $(".status").textContent = status === "einde" ? "Klaar" : status === "speler" ? "Jij bent aan zet" : "De computer denkt na…";
     $(".status").className = "status " + (status === "speler" ? "goed" : "");
-    $(".teller").textContent = `zet ${Math.ceil((ch.history().length + 1) / 2)}`;
+    $(".teller").textContent = les.doel === "houden" ? `zet ${Math.min(les.zetten, Math.floor((ch.history().length + (ik === "b" ? 1 : 0)) / 2))} van ${les.zetten}`
+      : `zet ${Math.ceil((ch.history().length + 1) / 2)}`;
     $('[data-k="tip"]').disabled = status !== "speler";
   }
 
@@ -129,7 +130,7 @@ export async function eindspelScherm(main, ctx, id) {
         if (veilig) return klaar(true, `Gepromoveerd in ${zetten} zetten, en je nieuwe stuk staat veilig!`);
       }
       if (ch.isDraw()) return klaar(false, "Remise: de pion is niet doorgekomen.");
-      if (!heeft(ik, "pqr")) return klaar(false, "Je pion is geslagen.");
+      if (!heeft(ik, "pq")) return klaar(false, "Je pion is geslagen.");
     } else if (les.doel === "remise") {
       if (laatste && laatste.promotion && laatste.color === tegen) {
         const veilig = ch.attackers(laatste.to, ik).length === 0 || ch.attackers(laatste.to, tegen).length > 0;
@@ -138,6 +139,16 @@ export async function eindspelScherm(main, ctx, id) {
       if (!heeft(tegen, "pqr")) return klaar(true, "Je hebt de pion tegengehouden: remise. Goed verdedigd!");
       if (ch.isDraw()) return klaar(true, "Remise! Goed verdedigd.");
       if (ch.isCheckmate()) return klaar(false, "Schaakmat…");
+    } else if (les.doel === "houden") {
+      if (laatste && laatste.promotion && laatste.color === tegen) {
+        const veilig = ch.attackers(laatste.to, ik).length === 0 || ch.attackers(laatste.to, tegen).length > 0;
+        if (veilig) return klaar(false, "De tegenstander heeft gepromoveerd.");
+      }
+      if (ch.isCheckmate()) return klaar(false, "Schaakmat…");
+      if (!heeft(tegen, "pq") || ch.isDraw()) return klaar(true, "Remise! De pion is weg: goed verdedigd.");
+      if (!heeft(ik, "r")) return klaar(false, "Je toren is verloren gegaan.");
+      const mijn = Math.floor((ch.history().length + (ik === "b" ? 1 : 0)) / 2);
+      if (ch.turn() === ik && mijn >= les.zetten) return klaar(true, `${les.zetten} zetten volgehouden. Dit is remise: goed verdedigd!`);
     }
     return false;
   }

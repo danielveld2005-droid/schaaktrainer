@@ -297,3 +297,14 @@ html[data-contrast="hoog"] { --grijs: color-mix(in srgb, var(--tekst) 70%, var(-
 .icoon-klein { width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
   background: color-mix(in srgb, #c470aa 25%, transparent); color: #c470aa; font-weight: 800; flex: 0 0 auto; }
 .aftellen { background: #c470aa !important; }
+
+/* openingsboom en lesreeksen */
+.boom-regel { padding: 8px 10px; margin: 4px 0; }
+.boom-balk { display: block; height: 5px; background: var(--diep); border-radius: 3px; margin-top: 4px; }
+.boom-balk span { display: block; height: 100%; background: #4f97d6; border-radius: 3px; }
+.reeks-tabs button { font-weight: 700; }
+.uitdaging { border-left: 4px solid var(--geel); }
+.uitdaging p { margin: 4px 0 8px; }
+.uitdaging .balk div { background: var(--geel); }
+.uitdaging .rij { display: flex; justify-content: space-between; align-items: baseline; }
+.weekplan .rij > *, .uitdaging .rij > * { flex: none; }

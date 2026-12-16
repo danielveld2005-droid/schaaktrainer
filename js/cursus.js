@@ -3,7 +3,7 @@
 import { Chess } from "../lib/chess.js";
 import { Bord } from "./bord.js";
 import { speel, speelZet } from "./geluid.js";
-import { DAG, bewaar, el, esc, gegevens, profiel, telWeek, wacht } from "./opslag.js";
+import { DAG, bewaar, el, esc, gegevens, profiel, speelVerder, telWeek, wacht } from "./opslag.js";
 
 const NODIG = 2;   // zo vaak foutloos op rij = geleerd
 
@@ -91,12 +91,14 @@ export async function cursusScherm(main, ctx, id) {
       <button class="knop" data-k="hint">Hint</button>
       <button class="knop" data-k="opnieuw">Opnieuw</button>
       <button class="knop groen breed" data-k="volgende">Volgende lijn</button>
+      <button class="knop breed" data-k="speelverder">Speel verder ▶</button>
     </div></div>`);
   scherm.append(paneel);
   const $ = (q) => paneel.querySelector(q);
   $('[data-k="hint"]').onclick = hint;
   $('[data-k="opnieuw"]').onclick = () => start(lijnNr);
   $('[data-k="volgende"]').onclick = () => start(null);
+  $('[data-k="speelverder"]').onclick = () => speelVerder(ch.fen(), ik);
 
   function bericht(tekst, klasse = "", wis = false) {
     const b = $(".berichten");
@@ -112,6 +114,7 @@ export async function cursusScherm(main, ctx, id) {
     $(".voortgang").textContent = rij ? `herhalen ${totaal - rij.length}/${totaal}` : `${g}/${t} geleerd`;
     $('[data-k="hint"]').disabled = status !== "speler";
     $('[data-k="volgende"]').style.display = status === "klaar" ? "" : "none";
+    $('[data-k="speelverder"]').style.display = status === "klaar" && !ch.isGameOver() ? "" : "none";
   }
 
   function kiesLijn() {
