@@ -50,6 +50,8 @@ export async function profielScherm(main, ctx, ga) {
     <div class="kaart"><h2>Prestaties (${Object.keys(p.prestaties || {}).length}/${PRESTATIES.length})</h2>${prestatiesHtml(esc)}</div>
     <div class="kaart"><h2>Instellingen</h2>
       <h3>Kleurthema</h3>${keuzes("kleur", [["warm", "Warm"], ["nacht", "Nacht"], ["dag", "Dag"]])}
+      <h3>Tekstgrootte</h3>${keuzes("tekst", [["normaal", "Normaal"], ["groot", "Groot"]])}
+      <h3>Contrast</h3>${keuzes("contrast", [[false, "Normaal"], [true, "Hoog"]])}
       <h3>Bordkleuren</h3>${keuzes("bord", [["bruin", "Bruin"], ["groen", "Groen"], ["blauw", "Blauw"], ["grijs", "Grijs"], ["marmer", "Marmer"]])}
       <h3>Geluid</h3>${keuzes("geluid", [[true, "Aan"], [false, "Uit"]])}
       <h3>Coach</h3>${keuzes("strengheid", [["rustig", "Rustig"], ["normaal", "Normaal"], ["streng", "Streng"]])}
@@ -86,7 +88,7 @@ export async function profielScherm(main, ctx, ga) {
     const w = b.dataset.w;
     p.instellingen[g.dataset.g] = w === "true" ? true : w === "false" ? false : w;
     bewaar();
-    if (g.dataset.g === "kleur") zetKleur();
+    if (["kleur", "tekst", "contrast"].includes(g.dataset.g)) zetKleur();
     g.querySelectorAll("button").forEach((x) => x.classList.toggle("aan", x === b));
   })));
   const syncStatus = s.querySelector(".sync-status");
@@ -112,6 +114,8 @@ export async function profielScherm(main, ctx, ga) {
     a.href = URL.createObjectURL(blob);
     a.download = `schaaktrainer-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
+    profiel.laatste_backup = Date.now();
+    bewaar();
     setTimeout(() => URL.revokeObjectURL(a.href), 5000);
   };
   const bestand = s.querySelector("input[type=file]");

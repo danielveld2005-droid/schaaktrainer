@@ -147,6 +147,9 @@ export async function waaromBeste(fen, kleur, diepte = 12) {
 }
 
 /** Waarom was `uci` in `fen` goed of minder goed? voor/na = analyses van de coach (vanuit jou). */
+/** Eerste woord klein, als het een gewoon woord is (geen zet zoals Nxh5). */
+const klein = (t) => (["De", "Het", "Na", "Met", "Je", "Dan", "Een"].includes(t.split(" ")[0]) ? t[0].toLowerCase() + t.slice(1) : t);
+
 export function waaromGespeeld(fen, uci, voor, na, kleur) {
   const san = sanVan(fen, uci), beste = voor.pv[0];
   const voorCp = cp(voor.score), naCp = cp(na.score);
@@ -161,12 +164,12 @@ export function waaromGespeeld(fen, uci, voor, na, kleur) {
     if (o) regels.push(o);
     if (uci !== beste && beste) regels.push(`${sanVan(fen, beste)} was nog net iets beter, maar het verschil is heel klein.`);
   } else {
-    if (redenen.length) regels.push(`Jouw zet ${san} ${zin(redenen)}, dat is op zich goed.`);
+    // eerst het probleem, daarna pas wat er wél goed aan was
     const [t] = antwoord.length ? legGevolgUit(bordNa.fen(), antwoord, omgekeerd(na.score), kleur) : [""];
-    const begin = redenen.length ? "Maar: " : "Het probleem: ";
-    if (!generiek(t)) regels.push(begin + t);
-    else if (verlies >= 15 && antwoord.length) regels.push(`De tegenstander kan dan sterk antwoorden met ${sanVan(bordNa.fen(), antwoord[0])}.`);
-    else if (beste) regels.push(`Er gaat niets echt mis, maar je zet doet minder dan ${sanVan(fen, beste)}.`);
+    if (!generiek(t)) regels.push(`Het probleem met ${san}: ${klein(t)}`);
+    else if (verlies >= 15 && antwoord.length) regels.push(`Na ${san} kan de tegenstander sterk antwoorden met ${sanVan(bordNa.fen(), antwoord[0])}.`);
+    else if (beste) regels.push(`Er gaat niets echt mis met ${san}, maar hij doet minder dan ${sanVan(fen, beste)}.`);
+    if (redenen.length) regels.push(`Wel goed aan ${san}: hij ${zin(redenen)}.`);
     if (antwoord.length) pijlen.push({ van: antwoord[0].slice(0, 2), naar: antwoord[0].slice(2, 4), kleur: "rood" });
     if (beste) {
       const rb = beschrijfZet(fen, beste, 3);

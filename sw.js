@@ -1,6 +1,6 @@
 // Service worker: bewaart alle bestanden op de telefoon, zodat de app zonder internet werkt.
 // Verhoog VERSIE bij elke nieuwe uitgave; dan haalt de telefoon de nieuwe bestanden op.
-const VERSIE = "schaaktrainer-v8";
+const VERSIE = "schaaktrainer-v9";
 const BESTANDEN = [
   "./", "index.html", "style.css", "manifest.webmanifest",
   "js/analyse.js", "js/app.js", "js/bord.js", "js/cursus.js", "js/eindspel.js", "js/engine.js", "js/geluid.js",

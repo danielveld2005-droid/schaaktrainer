@@ -89,7 +89,8 @@ async function stilSync() {
   } catch (e) { console.warn("Sync:", e.message); }
 }
 setTimeout(stilSync, 1500);
-document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && stilSync());
+document.addEventListener("visibilitychange", () => stilSync());   // ook bij wegklikken: dan ziet de pc het meteen
+window.addEventListener("hashchange", () => { if (["", "start"].includes(location.hash.slice(1))) stilSync(); });
 window.addEventListener("schaaktrainer-partij-klaar", stilSync);
 
 // Offline: de service worker bewaart alle bestanden op de telefoon

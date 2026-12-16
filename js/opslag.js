@@ -81,6 +81,8 @@ const KOPKLEUR = { warm: "#262421", nacht: "#121826", dag: "#f6f1e7" };
 export function zetKleur() {
   const k = profiel.instellingen?.kleur || "warm";
   document.documentElement.dataset.kleur = k;
+  document.documentElement.dataset.tekst = profiel.instellingen?.tekst || "normaal";
+  document.documentElement.dataset.contrast = profiel.instellingen?.contrast ? "hoog" : "normaal";
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", KOPKLEUR[k] || KOPKLEUR.warm);
 }
 

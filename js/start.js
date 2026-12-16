@@ -4,6 +4,7 @@ import { DAGDOEL, dagGehaald, dagInfo, el, esc, gegevens, profiel, reeks } from 
 import { eigenKlaar, zwaksteThema } from "./puzzels.js";
 import { controleer } from "./prestaties.js";
 import { weekRoute, weekplan } from "./weekplan.js";
+import { heeftToken } from "./sync.js";
 
 export async function volgendeStap() {
   const dag = dagInfo();
@@ -30,6 +31,13 @@ const MODI = [
   ["snel", "snel/zicht", "Bordzicht", "Kijk 5 seconden, beantwoord dan een vraag.", "◉"],
   ["coach", "snel/dreiging", "Dreigingen", "Wat dreigt de tegenstander? Leer kijken vóór je zet.", "⚠"],
 ];
+
+/** Eens per maand herinneren aan een back-up, als er geen sync met de pc is (die is zelf al een back-up). */
+function backupNodig() {
+  if (heeftToken() || (profiel.gespeeld || 0) + (profiel.partijen?.length || 0) < 30) return false;
+  profiel.backup_start ||= Date.now();
+  return Date.now() - (profiel.laatste_backup || profiel.backup_start) > 30 * 24 * 3600 * 1000;
+}
 
 export function icoon(teken) {
   return teken.length === 1 && "kqrbnp".includes(teken)
@@ -82,6 +90,9 @@ export async function startScherm(main, ctx, ga) {
     <div class="modi">${MODI.map(([m, route, titel, uitleg, teken], i) => `<div class="modus m-${m}" data-ga="${route}">
       ${icoon(teken)}<span class="getal ${i === 0 && eigen ? "badge" : ""}">${i === 0 && eigen ? `${eigen} eigen` : records[route] ? "★ " + records[route] : ""}</span>
       <h3>${titel}</h3><p>${uitleg}</p></div>`).join("")}</div>
+    ${backupNodig() ? `<div class="kaart klikbaar backup-tip" data-ga="profiel" style="border-left:4px solid var(--geel)">
+      <h3>Tijd voor een back-up</h3><p class="klein">Je voortgang staat alleen op deze telefoon. Tik hier en kies <b>Back-up maken</b>
+      (of koppel de pc via Sync: dan is de gist je back-up).</p></div>` : ""}
     ${zwak ? `<p class="zwak-tip">Zwakste thema: <b>${esc(themas[zwak][0])}</b>. Dat komt vaker terug in je puzzels.</p>` : ""}
   </div>`);
   main.append(s);
